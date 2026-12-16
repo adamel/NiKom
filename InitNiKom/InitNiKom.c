@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdio.h>
 
+#include "NiKomCompat.h"
 #include "NiKomStr.h"
 
 int deleteDir(char *dirname);

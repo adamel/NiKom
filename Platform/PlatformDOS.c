@@ -1,0 +1,451 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include "PlatformDOS.h"
+
+#ifndef NIKOM_AMIGA
+
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+
+/* Seconds between 1970-01-01 (Unix epoch) and 1978-01-01 (Amiga epoch). */
+#define AMIGA_EPOCH_OFFSET 252460800L
+
+struct PlatformLock {
+  char path[1024];
+  DIR *dir;
+};
+
+static char g_rootDir[512] = "";
+static char g_tmpDir[512] = "";
+static int32_t g_lastIoErr = 0;
+
+static int prefixCaseMatch(const char *str, const char *prefix) {
+  while(*prefix) {
+    if(tolower((unsigned char)*str) != tolower((unsigned char)*prefix)) {
+      return 0;
+    }
+    str++;
+    prefix++;
+  }
+  return 1;
+}
+
+static const char *getRootDir(void) {
+  const char *env;
+  if(g_rootDir[0] != '\0') {
+    return g_rootDir;
+  }
+  env = getenv("NIKOM_ROOT");
+  if(env != NULL && env[0] != '\0') {
+    return env;
+  }
+  return ".";
+}
+
+static const char *getTmpDir(void) {
+  const char *env;
+  if(g_tmpDir[0] != '\0') {
+    return g_tmpDir;
+  }
+  env = getenv("NIKOM_TMP");
+  if(env != NULL && env[0] != '\0') {
+    return env;
+  }
+  return "/tmp";
+}
+
+void NiKomSetRootDir(const char *dir) {
+  if(dir == NULL) {
+    g_rootDir[0] = '\0';
+    return;
+  }
+  strncpy(g_rootDir, dir, sizeof(g_rootDir) - 1);
+  g_rootDir[sizeof(g_rootDir) - 1] = '\0';
+}
+
+void NiKomSetTmpDir(const char *dir) {
+  if(dir == NULL) {
+    g_tmpDir[0] = '\0';
+    return;
+  }
+  strncpy(g_tmpDir, dir, sizeof(g_tmpDir) - 1);
+  g_tmpDir[sizeof(g_tmpDir) - 1] = '\0';
+}
+
+static int joinPath(const char *base, const char *rel, char *outBuf, size_t outSize) {
+  size_t baseLen = strlen(base);
+  size_t relLen = strlen(rel);
+  int needSlash = (baseLen > 0 && base[baseLen - 1] != '/' && relLen > 0 && rel[0] != '/');
+  size_t total = baseLen + (size_t)needSlash + relLen + 1;
+
+  if(total > outSize) {
+    return 0;
+  }
+  memcpy(outBuf, base, baseLen);
+  if(needSlash) {
+    outBuf[baseLen] = '/';
+    memcpy(outBuf + baseLen + 1, rel, relLen + 1);
+  } else {
+    memcpy(outBuf + baseLen, rel, relLen + 1);
+  }
+  return 1;
+}
+
+int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize) {
+  size_t len;
+
+  if(amigaPath == NULL || outBuf == NULL || outSize == 0) {
+    return 0;
+  }
+  if(prefixCaseMatch(amigaPath, "NiKom:")) {
+    return joinPath(getRootDir(), amigaPath + 6, outBuf, outSize);
+  }
+  if(prefixCaseMatch(amigaPath, "T:")) {
+    return joinPath(getTmpDir(), amigaPath + 2, outBuf, outSize);
+  }
+  if(prefixCaseMatch(amigaPath, "RAM:")) {
+    return joinPath(getTmpDir(), amigaPath + 4, outBuf, outSize);
+  }
+
+  len = strlen(amigaPath);
+  if(len + 1 > outSize) {
+    return 0;
+  }
+  memcpy(outBuf, amigaPath, len + 1);
+  return 1;
+}
+
+static void unixTimeToDateStamp(time_t t, struct DateStamp *ds) {
+  long sec = (long)t - AMIGA_EPOCH_OFFSET;
+  if(sec < 0) {
+    sec = 0;
+  }
+  ds->ds_Days = (int32_t)(sec / 86400L);
+  sec %= 86400L;
+  ds->ds_Minute = (int32_t)(sec / 60L);
+  ds->ds_Tick = (int32_t)((sec % 60L) * TICKS_PER_SECOND);
+}
+
+static void fillFibFromStat(const char *name, const struct stat *st, struct FileInfoBlock *fib) {
+  const char *base;
+
+  memset(fib, 0, sizeof(*fib));
+  base = strrchr(name, '/');
+  base = (base != NULL) ? base + 1 : name;
+  strncpy(fib->fib_FileName, base, sizeof(fib->fib_FileName) - 1);
+  fib->fib_DirEntryType = S_ISDIR(st->st_mode) ? 2 : -3;
+  fib->fib_EntryType = fib->fib_DirEntryType;
+  fib->fib_Size = S_ISDIR(st->st_mode) ? 0 : (int32_t)st->st_size;
+  fib->fib_NumBlocks = (fib->fib_Size + 511) / 512;
+  unixTimeToDateStamp(st->st_mtime, &fib->fib_Date);
+}
+
+BPTR Open(const char *name, int32_t accessMode) {
+  char resolved[1024];
+  FILE *fp = NULL;
+
+  if(!NiKomResolvePath(name, resolved, sizeof(resolved))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return NULL;
+  }
+
+  if(accessMode == MODE_NEWFILE) {
+    fp = fopen(resolved, "w+b");
+  } else if(accessMode == MODE_READWRITE) {
+    fp = fopen(resolved, "r+b");
+    if(fp == NULL) {
+      fp = fopen(resolved, "w+b");
+    }
+  } else {
+    fp = fopen(resolved, "r+b");
+    if(fp == NULL) {
+      fp = fopen(resolved, "rb");
+    }
+  }
+
+  g_lastIoErr = (fp == NULL) ? (int32_t)errno : 0;
+  return (BPTR)fp;
+}
+
+int32_t Close(BPTR fh) {
+  if(fh == NULL) {
+    return DOSFALSE;
+  }
+  if(fclose((FILE *)fh) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return DOSFALSE;
+  }
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+int32_t Read(BPTR fh, void *buffer, int32_t length) {
+  size_t n;
+  if(fh == NULL || length < 0) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  if(length == 0) {
+    return 0;
+  }
+  n = fread(buffer, 1, (size_t)length, (FILE *)fh);
+  if(n == 0 && ferror((FILE *)fh)) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)n;
+}
+
+int32_t Write(BPTR fh, const void *buffer, int32_t length) {
+  size_t n;
+  if(fh == NULL || length < 0) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  if(length == 0) {
+    return 0;
+  }
+  n = fwrite(buffer, 1, (size_t)length, (FILE *)fh);
+  if(n < (size_t)length && ferror((FILE *)fh)) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)n;
+}
+
+int32_t Seek(BPTR fh, int32_t position, int32_t mode) {
+  FILE *fp = (FILE *)fh;
+  long oldPos;
+  int whence;
+
+  if(fp == NULL) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+
+  if(mode == OFFSET_BEGINNING) {
+    whence = SEEK_SET;
+  } else if(mode == OFFSET_CURRENT) {
+    whence = SEEK_CUR;
+  } else if(mode == OFFSET_END) {
+    whence = SEEK_END;
+  } else {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+
+  oldPos = ftell(fp);
+  if(oldPos < 0) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  if(fseek(fp, (long)position, whence) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)oldPos;
+}
+
+char *FGets(BPTR fh, char *buf, uint32_t buflen) {
+  char *res;
+  if(fh == NULL || buf == NULL || buflen == 0) {
+    g_lastIoErr = EINVAL;
+    return NULL;
+  }
+  res = fgets(buf, (int)buflen, (FILE *)fh);
+  g_lastIoErr = (res == NULL && ferror((FILE *)fh)) ? (int32_t)errno : 0;
+  return res;
+}
+
+int32_t FPuts(BPTR fh, const char *str) {
+  if(fh == NULL || str == NULL) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  if(fputs(str, (FILE *)fh) == EOF) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return 0;
+}
+
+int32_t Flush(BPTR fh) {
+  if(fh == NULL) {
+    return DOSFALSE;
+  }
+  if(fflush((FILE *)fh) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return DOSFALSE;
+  }
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+int32_t DeleteFile(const char *name) {
+  char resolved[1024];
+  if(!NiKomResolvePath(name, resolved, sizeof(resolved))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return DOSFALSE;
+  }
+  if(remove(resolved) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return DOSFALSE;
+  }
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+int32_t Rename(const char *oldName, const char *newName) {
+  char oldResolved[1024];
+  char newResolved[1024];
+  if(!NiKomResolvePath(oldName, oldResolved, sizeof(oldResolved)) ||
+     !NiKomResolvePath(newName, newResolved, sizeof(newResolved))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return DOSFALSE;
+  }
+  if(rename(oldResolved, newResolved) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return DOSFALSE;
+  }
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+BPTR CreateDir(const char *name) {
+  char resolved[1024];
+  if(!NiKomResolvePath(name, resolved, sizeof(resolved))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return NULL;
+  }
+  if(mkdir(resolved, 0775) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return NULL;
+  }
+  return Lock(name, SHARED_LOCK);
+}
+
+BPTR Lock(const char *name, int32_t accessMode) {
+  char resolved[1024];
+  struct stat st;
+  struct PlatformLock *lock;
+
+  (void)accessMode;
+  if(!NiKomResolvePath(name, resolved, sizeof(resolved))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return NULL;
+  }
+  if(stat(resolved, &st) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return NULL;
+  }
+  lock = (struct PlatformLock *)calloc(1, sizeof(*lock));
+  if(lock == NULL) {
+    g_lastIoErr = ENOMEM;
+    return NULL;
+  }
+  strncpy(lock->path, resolved, sizeof(lock->path) - 1);
+  g_lastIoErr = 0;
+  return (BPTR)lock;
+}
+
+void UnLock(BPTR lock) {
+  struct PlatformLock *pl = (struct PlatformLock *)lock;
+  if(pl == NULL) {
+    return;
+  }
+  if(pl->dir != NULL) {
+    closedir(pl->dir);
+  }
+  free(pl);
+}
+
+int32_t Examine(BPTR lock, struct FileInfoBlock *fib) {
+  struct PlatformLock *pl = (struct PlatformLock *)lock;
+  struct stat st;
+
+  if(pl == NULL || fib == NULL) {
+    g_lastIoErr = EINVAL;
+    return DOSFALSE;
+  }
+  if(pl->dir != NULL) {
+    closedir(pl->dir);
+    pl->dir = NULL;
+  }
+  if(stat(pl->path, &st) != 0) {
+    g_lastIoErr = (int32_t)errno;
+    return DOSFALSE;
+  }
+  fillFibFromStat(pl->path, &st, fib);
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+int32_t ExNext(BPTR lock, struct FileInfoBlock *fib) {
+  struct PlatformLock *pl = (struct PlatformLock *)lock;
+  struct dirent *ent;
+  char childPath[1024];
+  struct stat st;
+
+  if(pl == NULL || fib == NULL) {
+    g_lastIoErr = EINVAL;
+    return DOSFALSE;
+  }
+  if(pl->dir == NULL) {
+    pl->dir = opendir(pl->path);
+    if(pl->dir == NULL) {
+      g_lastIoErr = (int32_t)errno;
+      return DOSFALSE;
+    }
+  }
+  while((ent = readdir(pl->dir)) != NULL) {
+    if(strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+      continue;
+    }
+    if(!joinPath(pl->path, ent->d_name, childPath, sizeof(childPath))) {
+      continue;
+    }
+    if(stat(childPath, &st) == 0) {
+      fillFibFromStat(ent->d_name, &st, fib);
+      g_lastIoErr = 0;
+      return DOSTRUE;
+    }
+  }
+  g_lastIoErr = 0;
+  return DOSFALSE;
+}
+
+struct DateStamp *DateStamp(struct DateStamp *ds) {
+  if(ds == NULL) {
+    return NULL;
+  }
+  unixTimeToDateStamp(time(NULL), ds);
+  return ds;
+}
+
+void Delay(int32_t ticks) {
+  struct timespec ts;
+  if(ticks <= 0) {
+    return;
+  }
+  ts.tv_sec = ticks / TICKS_PER_SECOND;
+  ts.tv_nsec = (long)(ticks % TICKS_PER_SECOND) * 20000000L;
+  nanosleep(&ts, NULL);
+}
+
+int32_t IoErr(void) {
+  return g_lastIoErr;
+}
+
+#endif /* !NIKOM_AMIGA */

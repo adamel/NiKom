@@ -52,7 +52,21 @@ int stcgfn(char *node, const char *name);
  * name, while SAS/C needs it before. In the source we specify
  * registers twice, and let the preprocessor decide which one to use.
  */
-#ifdef __GNUC__
+#ifdef NIKOM_AMIGA
+# ifdef __GNUC__
+#  define AASM
+#  define __a0
+#  define __a1
+#  define __a6
+#  define __d0
+#  define __d1
+#  define __d2
+#  define AREG(reg) asm(#reg)
+# else
+#  define AASM __asm
+#  define AREG(reg)
+# endif
+#else
 # define AASM
 # define __a0
 # define __a1
@@ -60,10 +74,8 @@ int stcgfn(char *node, const char *name);
 # define __d0
 # define __d1
 # define __d2
-# define AREG(reg) asm(#reg)
-#else
-# define AASM __asm
 # define AREG(reg)
+# define __saveds
 #endif
 
 /* Header files. */
@@ -71,9 +83,15 @@ int stcgfn(char *node, const char *name);
 # define HAVE_PROTO_ALIB_H	1
 #endif
 
-/* Far pointer handling. */
-#ifdef __GNUC__
-# define __far /* FIXME: Not sure what gcc does by default. */
+/* Far pointer and alignment handling. */
+#if defined(__GNUC__) || !defined(NIKOM_AMIGA)
+# define __far
+#endif
+
+#if defined(NIKOM_AMIGA) && defined(__GNUC__)
+# define __aligned __attribute__((aligned(4)))
+#elif !defined(NIKOM_AMIGA)
+# define __aligned
 #endif
 
 #endif /* NIKOMCOMPAT_H */

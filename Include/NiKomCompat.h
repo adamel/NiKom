@@ -1,21 +1,29 @@
 #ifndef NIKOMCOMPAT_H
 #define NIKOMCOMPAT_H
 /*
- * Handle differences between different compilers.
+ * Handle differences between different compilers and platforms.
  */
 
-#ifdef __GNUC__
-typedef struct LocaleBase NiKomLocaleType;
-#else
-typedef struct Library NiKomLocaleType;
+#if defined(__AMIGA__) || defined(_AMIGA) || defined(AMIGA) || defined(__SASC)
+# ifndef NIKOM_AMIGA
+#  define NIKOM_AMIGA 1
+# endif
 #endif
 
+#ifdef NIKOM_AMIGA
+# ifdef __GNUC__
+typedef struct LocaleBase NiKomLocaleType;
+# else
+typedef struct Library NiKomLocaleType;
+# endif
+
 /* SAS/C specific functions. */
-#ifndef __SASC
+# ifndef __SASC
 int dfind(struct FileInfoBlock *info, const char *name, int attr);
 long getft(char *name);
 int stcgfn(char *node, const char *name);
-#endif
+# endif
+#endif /* NIKOM_AMIGA */
 
 /*
  * Support argument passing in registers.
@@ -39,7 +47,7 @@ int stcgfn(char *node, const char *name);
 #endif
 
 /* Header files. */
-#ifndef __SASC
+#if defined(NIKOM_AMIGA) && !defined(__SASC)
 # define HAVE_PROTO_ALIB_H	1
 #endif
 

@@ -1,6 +1,7 @@
 #include <dos/dos.h>
 #include <proto/dos.h>
 
+#include "NiKomCompat.h"
 #include "DiskUtils.h"
 #include "Logging.h"
 

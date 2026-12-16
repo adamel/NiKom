@@ -1,0 +1,82 @@
+#ifndef NIKOM_PLATFORM_DOS_H
+#define NIKOM_PLATFORM_DOS_H
+
+#include "NiKomCompat.h"
+
+#ifdef NIKOM_AMIGA
+
+#include <dos/dos.h>
+#include <dos/dosextens.h>
+#include <proto/dos.h>
+
+#else /* !NIKOM_AMIGA */
+
+#include <stddef.h>
+
+typedef void *BPTR;
+
+#define DOSFALSE 0
+#define DOSTRUE  (-1)
+
+#define MODE_OLDFILE   1005
+#define MODE_NEWFILE   1006
+#define MODE_READWRITE 1004
+
+#define OFFSET_BEGINNING (-1)
+#define OFFSET_CURRENT   0
+#define OFFSET_END       1
+
+#define SHARED_LOCK    (-2)
+#define ACCESS_READ    (-2)
+#define EXCLUSIVE_LOCK (-1)
+#define ACCESS_WRITE   (-1)
+
+#define TICKS_PER_SECOND 50
+
+struct DateStamp {
+  int32_t ds_Days;
+  int32_t ds_Minute;
+  int32_t ds_Tick;
+};
+
+struct FileInfoBlock {
+  int32_t fib_DiskKey;
+  int32_t fib_DirEntryType;
+  char fib_FileName[108];
+  int32_t fib_Protection;
+  int32_t fib_EntryType;
+  int32_t fib_Size;
+  int32_t fib_NumBlocks;
+  struct DateStamp fib_Date;
+  char fib_Comment[80];
+};
+
+void NiKomSetRootDir(const char *dir);
+void NiKomSetTmpDir(const char *dir);
+int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
+
+BPTR Open(const char *name, int32_t accessMode);
+int32_t Close(BPTR fh);
+int32_t Read(BPTR fh, void *buffer, int32_t length);
+int32_t Write(BPTR fh, const void *buffer, int32_t length);
+int32_t Seek(BPTR fh, int32_t position, int32_t mode);
+char *FGets(BPTR fh, char *buf, uint32_t buflen);
+int32_t FPuts(BPTR fh, const char *str);
+int32_t Flush(BPTR fh);
+
+int32_t DeleteFile(const char *name);
+int32_t Rename(const char *oldName, const char *newName);
+BPTR CreateDir(const char *name);
+
+BPTR Lock(const char *name, int32_t accessMode);
+void UnLock(BPTR lock);
+int32_t Examine(BPTR lock, struct FileInfoBlock *fib);
+int32_t ExNext(BPTR lock, struct FileInfoBlock *fib);
+
+struct DateStamp *DateStamp(struct DateStamp *ds);
+void Delay(int32_t ticks);
+int32_t IoErr(void);
+
+#endif /* NIKOM_AMIGA */
+
+#endif /* NIKOM_PLATFORM_DOS_H */

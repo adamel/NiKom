@@ -10,6 +10,26 @@
 # endif
 #endif
 
+/*
+ * Standard fixed-width integer types.
+ * Use <stdint.h> where available and provide C89 fallbacks for older
+ * Amiga compilers (SAS/C 6.58, GCC 2.95.3).
+ */
+#if defined(HAVE_STDINT_H) || \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) || \
+    (defined(__GNUC__) && __GNUC__ >= 3)
+# include <stdint.h>
+#else
+typedef signed char int8_t;
+typedef unsigned char uint8_t;
+typedef short int16_t;
+typedef unsigned short uint16_t;
+typedef long int32_t;
+typedef unsigned long uint32_t;
+typedef long intptr_t;
+typedef unsigned long uintptr_t;
+#endif
+
 #ifdef NIKOM_AMIGA
 # ifdef __GNUC__
 typedef struct LocaleBase NiKomLocaleType;

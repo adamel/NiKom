@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#define NIKOM_PLATFORM_DOS_IMPL
 #include "PlatformDOS.h"
 
 #ifndef NIKOM_AMIGA
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -206,6 +208,33 @@ static void fillFibFromStat(const char *name, const struct stat *st, struct File
   fib->fib_Size = S_ISDIR(st->st_mode) ? 0 : (int32_t)st->st_size;
   fib->fib_NumBlocks = (fib->fib_Size + 511) / 512;
   unixTimeToDateStamp(st->st_mtime, &fib->fib_Date);
+}
+
+FILE *NiKomFopen(const char *path, const char *mode) {
+  char resolved[1024];
+  if(!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    errno = ENAMETOOLONG;
+    return NULL;
+  }
+  return fopen(resolved, mode);
+}
+
+int NiKomAccess(const char *path, int mode) {
+  char resolved[1024];
+  if(!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    errno = ENOENT;
+    return -1;
+  }
+  return access(resolved, mode);
+}
+
+int NiKomMkdir(const char *path) {
+  char resolved[1024];
+  if(!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+  return mkdir(resolved, 0775);
 }
 
 BPTR Open(const char *name, int32_t accessMode) {
@@ -544,6 +573,107 @@ int32_t AddPart(char *dirname, const char *filename, uint32_t size) {
   memcpy(dirname + dlen, filename, flen + 1U);
   g_lastIoErr = 0;
   return DOSTRUE;
+}
+
+int32_t MakeLink(const char *name, intptr_t dest, int32_t soft) {
+  char resolvedName[1024];
+  char resolvedDest[1024];
+
+  if(!NiKomResolvePath(name, resolvedName, sizeof(resolvedName))) {
+    g_lastIoErr = ENAMETOOLONG;
+    return DOSFALSE;
+  }
+  if(soft) {
+    if(!NiKomResolvePath((const char *)dest, resolvedDest, sizeof(resolvedDest))) {
+      g_lastIoErr = ENAMETOOLONG;
+      return DOSFALSE;
+    }
+    if(symlink(resolvedDest, resolvedName) != 0) {
+      g_lastIoErr = (int32_t)errno;
+      return DOSFALSE;
+    }
+  } else {
+    struct PlatformLock *pl = (struct PlatformLock *)dest;
+    if(pl == NULL || link(pl->path, resolvedName) != 0) {
+      g_lastIoErr = (int32_t)errno;
+      return DOSFALSE;
+    }
+  }
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
+int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen) {
+  size_t len;
+  int hasWild = 0;
+  size_t i;
+
+  if(pat == NULL || buf == NULL || buflen <= 0) {
+    return -1;
+  }
+  len = strlen(pat);
+  if(len + 1 > (size_t)buflen) {
+    return -1;
+  }
+  for(i = 0; i < len; i++) {
+    unsigned char c = (unsigned char)pat[i];
+    buf[i] = (char)tolower(c);
+    if(c == '#' || c == '?' || c == '*') {
+      hasWild = 1;
+    }
+  }
+  buf[len] = '\0';
+  return hasWild ? 1 : 0;
+}
+
+static int matchAmigaWild(const char *pat, const char *str) {
+  while(*pat) {
+    if(pat[0] == '#' && pat[1] == '?') {
+      pat += 2;
+      if(*pat == '\0') {
+        return 1;
+      }
+      while(*str) {
+        if(matchAmigaWild(pat, str)) {
+          return 1;
+        }
+        str++;
+      }
+      return matchAmigaWild(pat, str);
+    } else if(*pat == '*') {
+      pat++;
+      if(*pat == '\0') {
+        return 1;
+      }
+      while(*str) {
+        if(matchAmigaWild(pat, str)) {
+          return 1;
+        }
+        str++;
+      }
+      return matchAmigaWild(pat, str);
+    } else if(*pat == '?') {
+      if(*str == '\0') {
+        return 0;
+      }
+      pat++;
+      str++;
+    } else {
+      if(tolower((unsigned char)*pat) != tolower((unsigned char)*str)) {
+        return 0;
+      }
+      pat++;
+      str++;
+    }
+  }
+  return *str == '\0';
+}
+
+int32_t MatchPatternNoCase(const char *pat, const char *str) {
+  if(pat == NULL || str == NULL) {
+    return DOSFALSE;
+  }
+  return matchAmigaWild(pat, str) ? DOSTRUE : DOSFALSE;
 }
 
 struct DateStamp *DateStamp(struct DateStamp *ds) {

@@ -8,7 +8,7 @@ ARFLAGS = rcs
 RM = rm -f
 MKDIR_P = mkdir -p
 
-INCLUDES = -IInclude -IPlatform -IUtilLib
+INCLUDES = -IInclude -IPlatform -IUtilLib -INiKomLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
 
 PLATFORM_CFLAGS = -std=c89 -pthread -Wall -Wextra -pedantic -O2 $(DEFINES) $(INCLUDES)
@@ -22,6 +22,7 @@ PLATFORM_SRCS = \
 	Platform/PlatformString.c \
 	Platform/PlatformSync.c \
 	Platform/PlatformLocale.c \
+	Platform/PlatformIPC.c \
 	Platform/NiKomSerialize.c
 
 PLATFORM_OBJS = $(PLATFORM_SRCS:.c=.o)
@@ -61,7 +62,8 @@ NIKOMLIB_SRCS = \
 	NiKomLib/UnreadTexts.c \
 	NiKomLib/Util.c
 
-NIKOMLIB_OBJS = $(patsubst NiKomLib/%.c,$(NIKOMLIB_OBJDIR)/%.o,$(NIKOMLIB_SRCS))
+NIKOMLIB_OBJS = $(patsubst NiKomLib/%.c,$(NIKOMLIB_OBJDIR)/%.o,$(NIKOMLIB_SRCS)) \
+	$(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o
 NIKOMLIB_LIB = $(NIKOMLIB_OBJDIR)/libnikom.a
 
 .PHONY: all platform util nikomlib clean
@@ -97,6 +99,9 @@ $(NIKOMLIB_LIB): $(NIKOMLIB_OBJS)
 
 $(NIKOMLIB_OBJDIR)/%.o: NiKomLib/%.c | $(NIKOMLIB_OBJDIR)
 	$(CC) $(NIKOMLIB_CFLAGS) -c $< -o $@
+
+$(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o: Platform/PlatformNiKomLib.c | $(NIKOMLIB_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) -c $< -o $@
 
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB)

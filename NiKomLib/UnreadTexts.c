@@ -1,4 +1,5 @@
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
 
@@ -332,11 +333,11 @@ int __saveds AASM LIBReadUnreadTexts(
     ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
     return 0;
   }
-  readRes = Read(file, unreadTexts, sizeof(struct UnreadTexts));
+  readRes = NiKomReadUnreadTexts(file, unreadTexts);
   Close(file);
   ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
 
-  return readRes == sizeof(struct UnreadTexts);
+  return readRes == NIKOM_DISK_UNREADTEXTS_SIZE;
 }
 
 /****** nikom.library/WriteUnreadTexts ********************************
@@ -377,10 +378,10 @@ int __saveds AASM LIBWriteUnreadTexts(
     ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
     return 0;
   }
-  writeRes = Write(file, unreadTexts, sizeof(struct UnreadTexts));
+  writeRes = NiKomWriteUnreadTexts(file, unreadTexts);
   Close(file);
   ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
-  return writeRes == sizeof(struct UnreadTexts);
+  return writeRes == NIKOM_DISK_UNREADTEXTS_SIZE;
 }
 
 void shiftBitmap(struct UnreadTexts *unreadTexts, int textNumberToAccomodate) {

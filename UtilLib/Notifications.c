@@ -1,8 +1,15 @@
 #include <stdlib.h>
 #include <stdio.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <exec/memory.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#endif
 #include "NiKomStr.h"
 #include "Logging.h"
 #include "StringUtils.h"

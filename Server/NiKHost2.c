@@ -1,10 +1,21 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "PlatformRexx.h"
+#include "PlatformSync.h"
+#include "NiKomList.h"
+#endif
 #include "NiKomStr.h"
 #include "NiKomLib.h"
+#include "NiKomSerialize.h"
 #include "ServerFuncs.h"
+#ifdef NIKOM_AMIGA
 #include <rexx/storage.h>
 #include <proto/exec.h>
 #ifdef HAVE_PROTO_ALIB_H
@@ -13,6 +24,7 @@
 #endif
 #include <proto/dos.h>
 #include <proto/rexxsyslib.h>
+#endif
 #include <time.h>
 #include <stdio.h>
 #ifdef __GNUC__
@@ -22,7 +34,7 @@
 #endif
 #include <string.h>
 #include <stdlib.h>
-#ifdef MWDEBUG
+#if defined(NIKOM_AMIGA) && defined(MWDEBUG)
 #include "/include/memwatch.h"
 #endif
 #include "FileAreaUtils.h"
@@ -55,11 +67,11 @@ int readtexthead(int nummer,struct Header *head) {
         if(!(fh=Open(filnamn,MODE_OLDFILE))) {
                 return(1);
         }
-        if(Seek(fh,pos*sizeof(struct Header),OFFSET_BEGINNING)==-1) {
+        if(Seek(fh,pos*NIKOM_DISK_HEADER_SIZE,OFFSET_BEGINNING)==-1) {
                 Close(fh);
                 return(1);
         }
-        if(!Read(fh,(void *)head,sizeof(struct Header))) {
+        if(!NiKomReadHeader(fh,head)) {
                 Close(fh);
                 return(1);
         }
@@ -77,11 +89,11 @@ int writetexthead(int nummer,struct Header *head) {
         if(!(fh=Open(filnamn,MODE_OLDFILE))) {
                 return(1);
         }
-        if(Seek(fh,pos*sizeof(struct Header),OFFSET_BEGINNING)==-1) {
+        if(Seek(fh,pos*NIKOM_DISK_HEADER_SIZE,OFFSET_BEGINNING)==-1) {
                 Close(fh);
                 return(1);
         }
-        if(!Write(fh,(void *)head,sizeof(struct Header))) {
+        if(!NiKomWriteHeader(fh,head)) {
                 Close(fh);
                 return(1);
         }
@@ -519,7 +531,7 @@ void createletter(struct RexxMsg *mess) {
                         return;
                 }
                 sprintf(bugbuf,"NiKom:Users/%d/%d/%d.letter",mot/100,mot,letternr);
-                if(!MakeLink(bugbuf,lock,FALSE)) {
+                if(!MakeLink(bugbuf,(intptr_t)lock,FALSE)) {
                         if(!(mess->rm_Result2=(long)CreateArgstring("-8",strlen("-1"))))
                                 printf("Kunde inte allokera en ArgString\n");
                         mess->rm_Result1=0;

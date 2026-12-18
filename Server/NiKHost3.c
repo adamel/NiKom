@@ -1,15 +1,26 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "PlatformRexx.h"
+#include "NiKomList.h"
+#endif
 #include "NiKomStr.h"
 #include "ServerFuncs.h"
 #include "NiKomLib.h"
+#ifdef NIKOM_AMIGA
 #include "nikom_protos.h"
 #include "nikom_pragmas.h"
 #include <rexx/storage.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/rexxsyslib.h>
+#endif
 #include <time.h>
 #include <stdio.h>
 #include <string.h>

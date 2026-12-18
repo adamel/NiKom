@@ -8,15 +8,9 @@
 #include "Fifo.h"
 
 /*
- * Stubs for deferred Phase 6 (XPR, FIFO, offline grab) node functions
+ * Stubs for deferred Phase 6 (XPR, offline grab) node functions
  * on non-Amiga builds.
  */
-
-/* Fifo.c (Phase 6) */
-void ExecFifo(char *command, int cooked) {
-  (void)command;
-  (void)cooked;
-}
 
 /* NiKTransfer.c (Phase 6) */
 NIKOM_TLS struct MinList tf_list;

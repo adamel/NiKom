@@ -271,6 +271,39 @@ char congettkn(void) {
   return gettekn();
 }
 
+int PlatformIOTryReadChar(char *outChar) {
+  unsigned char c = 0;
+  int r;
+
+  for (;;) {
+    if (ImmediateLogout() || g_connLost) {
+      return -1;
+    }
+    r = readRawByte(0, &c);
+    if (r <= 0) {
+      return r;
+    }
+    if (g_isTelnet && c == TELNET_IAC) {
+      if (!skipTelnetIAC(&c)) {
+        continue;
+      }
+    }
+    if (g_lastWasCR) {
+      g_lastWasCR = 0;
+      if (c == '\n' || c == '\0') {
+        continue;
+      }
+    }
+    if (c == '\r') {
+      g_lastWasCR = 1;
+      *outChar = '\r';
+      return 1;
+    }
+    *outChar = (char)c;
+    return 1;
+  }
+}
+
 void eka(char tecken) {
   writeBytesConverted(&tecken, 1);
 }

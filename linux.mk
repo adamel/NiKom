@@ -75,15 +75,42 @@ SERVER_SRCS = \
 	Server/NodeComm.c \
 	Server/NiKVersion.c
 
-.PHONY: all platform util nikomlib clean
+NODES_OBJDIR = Nodes/build-linux
+NODES_CFLAGS = $(UTIL_CFLAGS) -DNiKom_NUMBERS -DNiKom_STRINGS -DNIKOM_DAEMON_EMBEDDED -INodes
+NODES_SRCS = \
+	Nodes/ServerComm.c \
+	Nodes/Terminal.c \
+	Nodes/KOM.c \
+	Nodes/NewUser.c \
+	Nodes/CharacterSets.c \
+	Nodes/Languages.c \
+	Nodes/InfoFiles.c \
+	Nodes/StyleSheets.c \
+	Nodes/ConfCommon.c \
+	Nodes/ConfHeaderExtensions.c \
+	Nodes/OrgMeet.c \
+	Nodes/Brev.c \
+	Nodes/Cmd_KOM.c \
+	Nodes/Cmd_Users.c \
+	Nodes/Cmd_Conf.c \
+	Nodes/Cmd_Misc.c
+NODES_OBJS = $(patsubst Nodes/%.c,$(NODES_OBJDIR)/%.o,$(NODES_SRCS)) \
+	$(NODES_OBJDIR)/PlatformIO.o \
+	$(NODES_OBJDIR)/PlatformNodeStubs.o
+NODES_LIB = $(NODES_OBJDIR)/libnikomnodes.a
 
-all: platform util nikomlib
+.PHONY: all platform util nikomlib nodes clean
+
+all: platform util nikomlib nodes
 
 platform: $(PLATFORM_LIB)
 
 util: $(UTIL_LIB)
 
 nikomlib: $(NIKOMLIB_LIB)
+
+
+nodes: $(NODES_LIB)
 
 $(PLATFORM_LIB): $(PLATFORM_OBJS)
 	$(AR) $(ARFLAGS) $@ $(PLATFORM_OBJS)
@@ -112,6 +139,25 @@ $(NIKOMLIB_OBJDIR)/%.o: NiKomLib/%.c | $(NIKOMLIB_OBJDIR)
 $(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o: Platform/PlatformNiKomLib.c | $(NIKOMLIB_OBJDIR)
 	$(CC) $(UTIL_CFLAGS) -c $< -o $@
 
+
+
+
+
+$(NODES_OBJDIR):
+	$(MKDIR_P) $(NODES_OBJDIR)
+
+$(NODES_LIB): $(NODES_OBJS)
+	$(AR) $(ARFLAGS) $@ $(NODES_OBJS)
+
+$(NODES_OBJDIR)/%.o: Nodes/%.c | $(NODES_OBJDIR)
+	$(CC) $(NODES_CFLAGS) -c $< -o $@
+
+$(NODES_OBJDIR)/PlatformIO.o: Platform/PlatformIO.c | $(NODES_OBJDIR)
+	$(CC) $(NODES_CFLAGS) -c $< -o $@
+
+$(NODES_OBJDIR)/PlatformNodeStubs.o: Platform/PlatformNodeStubs.c | $(NODES_OBJDIR)
+	$(CC) $(NODES_CFLAGS) -c $< -o $@
+
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB)
-	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR)

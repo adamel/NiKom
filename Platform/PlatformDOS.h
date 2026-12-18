@@ -88,6 +88,12 @@ int32_t MakeLink(const char *name, intptr_t dest, int32_t soft);
 int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
 int32_t MatchPatternNoCase(const char *pat, const char *str);
 
+#ifndef GVF_GLOBAL_ONLY
+# define GVF_GLOBAL_ONLY 0x100
+#endif
+int32_t GetVar(const char *name, char *buffer, int32_t size, uint32_t flags);
+int32_t SetVar(const char *name, const char *buffer, int32_t size, uint32_t flags);
+
 struct DateStamp *DateStamp(struct DateStamp *ds);
 void Delay(int32_t ticks);
 int32_t IoErr(void);

@@ -45,6 +45,38 @@ void NiKServerRunLoop(void);
 void NiKServerShutdown(void);
 void cleanup(int exitCode, char *errorMsg);
 
+static int handleFidoCLI(const char *cmd, char *resp, size_t respSize) {
+  int conf = 0, lowtext = 0, res = 0;
+  if (strcmp(cmd, "UPDATEFIDO") == 0) {
+    Matrix2NiKom();
+    UpdateAllFidoConf();
+    snprintf(resp, respSize, "OK 0\n");
+    return 1;
+  }
+  if (strncmp(cmd, "RESCANCONF ", 11) == 0 && sscanf(cmd + 11, "%d", &conf) == 1) {
+    ReScanFidoConf(NULL, conf);
+    snprintf(resp, respSize, "OK 0\n");
+    return 1;
+  }
+  if (strcmp(cmd, "RESCANALLCONF") == 0) {
+    ReScanAllFidoConf();
+    snprintf(resp, respSize, "OK 0\n");
+    return 1;
+  }
+  if (strncmp(cmd, "RENUMBERCONF ", 13) == 0 &&
+      sscanf(cmd + 13, "%d %d", &conf, &lowtext) == 2) {
+    res = ReNumberConf(NULL, conf, lowtext);
+    snprintf(resp, respSize, "OK %d\n", res);
+    return 1;
+  }
+  if (strncmp(cmd, "INITCOMMENTS ", 13) == 0 && sscanf(cmd + 13, "%d", &conf) == 1) {
+    res = FidoInitComments(conf);
+    snprintf(resp, respSize, "OK %d\n", res);
+    return 1;
+  }
+  return 0;
+}
+
 extern struct System *Servermem;
 extern NIKOM_TLS struct Inloggning Statstr;
 extern NIKOM_TLS struct MinList aliaslist;
@@ -369,6 +401,7 @@ int main(int argc, char **argv) {
   }
 
   if (sockPath != NULL) {
+    PlatformCLISetFidoHandler(handleFidoCLI);
     cliFd = PlatformCLIOpenListener(sockPath);
     if (cliFd >= 0) {
       printf("nikomd CLI socket listening on %s\n", sockPath);

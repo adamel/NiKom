@@ -11,6 +11,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #ifdef NIKOM_HAVE_REGINA
@@ -1336,6 +1337,71 @@ int PlatformRexxTryRunDelete(const char *cmd, char **outBuf, size_t *outLen) {
   return 1;
 }
 
+static int runSafeExternalTool(const char *prog, char **args, int argCount,
+                               const char *redirectPath) {
+  char *argv[MAX_CMD_ARGS + 1];
+  char resolvedArgs[MAX_CMD_ARGS][1024];
+  char redRes[1024];
+  int i, hasRedir = 0, status = 0;
+  pid_t pid;
+
+  if (argCount < 1 || argCount > MAX_CMD_ARGS) {
+    return 20;
+  }
+  argv[0] = (char *)prog;
+  for (i = 1; i < argCount; i++) {
+    if (strchr(args[i], ':') != NULL &&
+        NiKomResolvePath(args[i], resolvedArgs[i], sizeof(resolvedArgs[i]))) {
+      argv[i] = resolvedArgs[i];
+    } else {
+      argv[i] = args[i];
+    }
+  }
+  argv[argCount] = NULL;
+
+  if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0) {
+    if (NiKomResolvePath(redirectPath, redRes, sizeof(redRes))) {
+      hasRedir = 1;
+    }
+  }
+
+  pid = fork();
+  if (pid < 0) {
+    return 20;
+  }
+  if (pid == 0) {
+    int fd;
+    FILE *out = fopen(hasRedir ? redRes : "/dev/null", "wb");
+    FILE *in = fopen("/dev/null", "rb");
+    if (in != NULL) {
+      dup2(fileno(in), STDIN_FILENO);
+      fclose(in);
+    }
+    if (out != NULL) {
+      dup2(fileno(out), STDOUT_FILENO);
+      dup2(fileno(out), STDERR_FILENO);
+      fclose(out);
+    }
+    for (fd = 3; fd < 256; fd++) {
+      close(fd);
+    }
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    signal(SIGPIPE, SIG_DFL);
+    execvp(prog, argv);
+    _exit(127);
+  }
+  if (waitpid(pid, &status, 0) < 0) {
+    return 20;
+  }
+  if (WIFEXITED(status)) {
+    int code = WEXITSTATUS(status);
+    return (code == 0) ? 0 : (code == 127 ? 20 : 10);
+  }
+  return 20;
+}
+
 static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
                                           PRXSTRING retstr) {
   char *cmdBuf;
@@ -1474,6 +1540,10 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
       fprintf(out, "total  %12llu %12llu %12llu %12llu\n", avail, used, total, avail);
       fclose(out);
     }
+  } else if (strcasecmp(args[0], "lha") == 0) {
+    rc = runSafeExternalTool("lha", args, argCount, redirectPath);
+  } else if (strcasecmp(args[0], "unzip") == 0) {
+    rc = runSafeExternalTool("unzip", args, argCount, redirectPath);
   } else {
     rc = 20;
   }

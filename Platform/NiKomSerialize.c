@@ -463,4 +463,43 @@ NIKOM_DEF_DOS_IO(UnreadTexts, UnreadTexts, NIKOM_DISK_UNREADTEXTS_SIZE)
 NIKOM_DEF_DOS_ARRAY_IO(Inloggning, Inloggning, NIKOM_DISK_INLOGGNING_SIZE)
 NIKOM_DEF_DOS_ARRAY_IO(Area, Area, NIKOM_DISK_AREA_SIZE)
 
+int32_t NiKomReadBE16Array(BPTR fh, short *dst, size_t count) {
+  size_t i;
+  int32_t total = 0;
+
+  for (i = 0; i < count; i++) {
+    uint8_t buf[2];
+    int32_t res = Read(fh, buf, 2);
+    if (res < 0) {
+      return -1;
+    }
+    total += res;
+    if (res != 2) {
+      break;
+    }
+    dst[i] = (short)NiKomGetBE16(buf);
+  }
+  return total;
+}
+
+int32_t NiKomWriteBE16Array(BPTR fh, const short *src, size_t count) {
+  size_t i;
+  int32_t total = 0;
+
+  for (i = 0; i < count; i++) {
+    uint8_t buf[2];
+    int32_t res;
+    NiKomPutBE16(buf, (uint16_t)src[i]);
+    res = Write(fh, buf, 2);
+    if (res < 0) {
+      return -1;
+    }
+    total += res;
+    if (res != 2) {
+      break;
+    }
+  }
+  return total;
+}
+
 #endif /* !NIKOM_AMIGA */

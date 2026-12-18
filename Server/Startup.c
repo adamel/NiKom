@@ -429,13 +429,13 @@ int maybeConvertConferenceTextData(int numberOfTexts) {
 void readIntoConfTextsArray(int arrayIndex, int fileIndex, int textsToRead,
                             BPTR file) {
   printf("  Reading from position %d.\n", fileIndex);
-  if(Seek(file, fileIndex * sizeof(short), OFFSET_BEGINNING) == -1) {
+  if(Seek(file, fileIndex * 2, OFFSET_BEGINNING) == -1) {
     Close(file);
     cleanup(EXIT_ERROR, "Couldn't seek in file.");
   }
   printf("  Reading %d texts into index %d.\n", textsToRead, arrayIndex);
-  if(FRead(file, &Servermem->confTexts.texts[arrayIndex], sizeof(short), textsToRead)
-     != textsToRead) {
+  if(NiKomReadBE16Array(file, &Servermem->confTexts.texts[arrayIndex], textsToRead)
+     != textsToRead * 2) {
     Close(file);
     cleanup(EXIT_ERROR, "Couldn't read from file.");
   }

@@ -150,6 +150,11 @@
 #define NiKomWriteAreaArray(fh, src, count) \
   Write((fh), (void *)(src), sizeof(struct Area) * (count))
 
+#define NiKomReadBE16Array(fh, dst, count) \
+  Read((fh), (void *)(dst), sizeof(int16_t) * (count))
+#define NiKomWriteBE16Array(fh, src, count) \
+  Write((fh), (void *)(src), sizeof(int16_t) * (count))
+
 #else /* !NIKOM_AMIGA */
 
 #include <stddef.h>
@@ -222,6 +227,9 @@ int32_t NiKomWriteInloggningArray(BPTR fh, const struct Inloggning *src,
 
 int32_t NiKomReadAreaArray(BPTR fh, struct Area *dst, size_t count);
 int32_t NiKomWriteAreaArray(BPTR fh, const struct Area *src, size_t count);
+
+int32_t NiKomReadBE16Array(BPTR fh, short *dst, size_t count);
+int32_t NiKomWriteBE16Array(BPTR fh, const short *src, size_t count);
 
 #endif /* NIKOM_AMIGA */
 

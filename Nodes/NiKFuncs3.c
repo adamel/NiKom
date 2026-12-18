@@ -290,9 +290,19 @@ int andmot(void) {
       tmpConf.mad=mad;
     }
   }
+#ifdef NIKOM_AMIGA
   if(MaybeEditNumber(CATSTR(MSG_FORUM_CREATE_SORT), (int *)&tmpConf.sortpri, 8, 0, INT_MAX)) {
     return 1;
   }
+#else
+  {
+    int sortpri = (int)tmpConf.sortpri;
+    if(MaybeEditNumber(CATSTR(MSG_FORUM_CREATE_SORT), &sortpri, 8, 0, INT_MAX)) {
+      return 1;
+    }
+    tmpConf.sortpri = sortpri;
+  }
+#endif
   if(EditBitFlagShort("\r\n", CATSTR(MSG_FORUM_CREATE_CLOSED),
                       CATSTR(MSG_COMMON_YES), CATSTR(MSG_COMMON_NO),
                       CATSTR(MSG_FORUM_CREATE_CLOSED_YES), CATSTR(MSG_FORUM_CREATE_CLOSED_NO),

@@ -5,7 +5,7 @@
 #include "Languages.h"
 
 extern struct System *Servermem;
-extern int nodnr;
+extern NIKOM_TLS int nodnr;
 
 int AskUserForCharacterSet(struct User *user, int forceChoice, int showExamples) {
   char *example;

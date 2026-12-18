@@ -1,3 +1,5 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -5,11 +7,21 @@
 #include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/utility.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "PlatformString.h"
+#include "NiKomList.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#ifdef NIKOM_AMIGA
 #include <devices/timer.h>
+#endif
 #include "StringUtils.h"
 #include "NiKomStr.h"
 #include "NiKomSerialize.h"
@@ -21,13 +33,14 @@
 #include "UserDataUtils.h"
 
 extern struct System *Servermem;
-extern int nodnr,inloggad,senast_text_typ,rad,mote2,buftkn,senast_brev_nr,senast_brev_anv, g_userDataSlot;
-extern char outbuffer[],inmat[],backspace[],*argument,vilkabuf[];
+extern NIKOM_TLS int nodnr,inloggad,senast_text_typ,rad,mote2,buftkn,senast_brev_nr,senast_brev_anv, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[], inmat[], *argument, vilkabuf[];
+extern char backspace[];
 extern struct MsgPort *timerport,*conreadport;
-extern struct Inloggning Statstr;
+extern NIKOM_TLS struct Inloggning Statstr;
 extern struct timerequest *timerreq;
 extern char coninput;
-extern struct MinList edit_list;
+extern NIKOM_TLS struct MinList edit_list;
 
 int parsenamn(char *skri) {
   int going = TRUE, going2 = TRUE, found = -1, nummer;
@@ -289,6 +302,10 @@ void slapa(void) {
 }
 
 int ropa(void) {
+#ifndef NIKOM_AMIGA
+  SendString("\r\n\nSysop is not available.\r\n\n");
+  return 0;
+#else
   long signals, timesig = 1L << timerport->mp_SigBit,
     consig =1L << conreadport->mp_SigBit;
   int ch, i;
@@ -349,6 +366,7 @@ int ropa(void) {
     }
   }
   return 0;
+#endif
 }
 
 void writemeet(struct Mote *motpek) {

@@ -13,10 +13,10 @@
 #include "Languages.h"
 
 extern struct System *Servermem;
-extern int inloggad, nodnr, mote2, nodestate, senast_text_typ, senast_text_nr, senast_text_mote,
+extern NIKOM_TLS int inloggad, nodnr, mote2, nodestate, senast_text_typ, senast_text_nr, senast_text_mote,
   g_userDataSlot;
-extern char *argument;
-extern struct Header readhead;
+extern NIKOM_TLS char *argument;
+extern NIKOM_TLS struct Header readhead;
 
 void Cmd_GoConf(void) {
   int parsedConfId, newConfId;

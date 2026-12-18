@@ -1,4 +1,6 @@
 #include "NiKomCompat.h"
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -9,6 +11,14 @@
 #endif
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -46,15 +56,16 @@
 #define EJKOM   0
 
 extern struct System *Servermem;
-extern int nodnr,inloggad,radcnt,rxlinecount, nodestate, g_userDataSlot;
-extern char inmat[],backspace[],commandhistory[][1024];
-extern struct ReadLetter brevread;
-extern struct MinList edit_list;
+extern NIKOM_TLS int nodnr,inloggad,radcnt,rxlinecount, nodestate, g_userDataSlot;
+extern NIKOM_TLS char inmat[], commandhistory[][1024];
+extern char backspace[];
+extern NIKOM_TLS struct ReadLetter brevread;
+extern NIKOM_TLS struct MinList edit_list;
 
-long logintime, extratime;
-int mote2, rad, senast_text_typ, nu_skrivs, area2, senast_brev_nr, senast_brev_anv,
+NIKOM_TLS long logintime, extratime;
+NIKOM_TLS int mote2, rad, senast_text_typ, nu_skrivs, area2, senast_brev_nr, senast_brev_anv,
   senast_text_nr, senast_text_mote, senast_text_reply_to;
-int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf;
+NIKOM_TLS int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf;
 char *monthNames[2][12] =
   {{ "January", "February", "March", "April", "May", "June",
      "July", "August", "September", "October", "November", "December" },
@@ -63,10 +74,10 @@ char *monthNames[2][12] =
 char *weekdayNames[2][7] =
   {{ "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" },
    { "Söndag", "Måndag", "Tisdag", "Onsdag", "Torsdag", "Fredag", "Lördag" }};
-char *argument,usernamebuf[50],vilkabuf[50];
-struct Header sparhead,readhead;
-struct Inloggning Statstr;
-struct MinList aliaslist;
+NIKOM_TLS char *argument,usernamebuf[50],vilkabuf[50];
+NIKOM_TLS struct Header sparhead,readhead;
+NIKOM_TLS struct Inloggning Statstr;
+NIKOM_TLS struct MinList aliaslist;
 
 void igen(void) {
   struct Mote *conf;

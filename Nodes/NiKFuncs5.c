@@ -1,8 +1,18 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -19,8 +29,8 @@
 #define EJEKO	0
 
 extern struct System *Servermem;
-extern int nodnr, inloggad, g_userDataSlot;
-extern char outbuffer[],inmat[], *argument;
+extern NIKOM_TLS int nodnr, inloggad, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[],inmat[], *argument;
 
 struct Mote *getmotpek(int confId) {
   struct Mote *conf;

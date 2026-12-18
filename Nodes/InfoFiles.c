@@ -8,8 +8,8 @@
 #define EFFECTIVE_USER  (inloggad == -1 ? &g_preLoginUserData : &Servermem->userData[g_userDataSlot])
 
 extern struct System *Servermem;
-extern int nodnr, g_userDataSlot, inloggad;
-extern struct User g_preLoginUserData;
+extern NIKOM_TLS int nodnr, g_userDataSlot, inloggad;
+extern NIKOM_TLS struct User g_preLoginUserData;
 
 char *CreateLocalizedInfoFilePath(char *fileName, char *buf) {
   sprintf(buf, "NiKom:Texter/%s/%s", Servermem->languages[EFFECTIVE_USER->language], fileName);

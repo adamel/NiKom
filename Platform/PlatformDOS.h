@@ -12,6 +12,8 @@
 #else /* !NIKOM_AMIGA */
 
 #include <stddef.h>
+#include <stdio.h>
+#include <unistd.h>
 
 typedef void *BPTR;
 
@@ -54,6 +56,13 @@ struct FileInfoBlock {
 void NiKomSetRootDir(const char *dir);
 void NiKomSetTmpDir(const char *dir);
 int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
+FILE *NiKomFopen(const char *path, const char *mode);
+int NiKomAccess(const char *path, int mode);
+int NiKomMkdir(const char *path);
+#ifndef NIKOM_PLATFORM_DOS_IMPL
+# define fopen(p, m) NiKomFopen((p), (m))
+# define access(p, m) NiKomAccess((p), (m))
+#endif
 
 BPTR Open(const char *name, int32_t accessMode);
 BPTR OpenFromLock(BPTR lock);
@@ -75,6 +84,9 @@ void UnLock(BPTR lock);
 int32_t Examine(BPTR lock, struct FileInfoBlock *fib);
 int32_t ExNext(BPTR lock, struct FileInfoBlock *fib);
 int32_t AddPart(char *dirname, const char *filename, uint32_t size);
+int32_t MakeLink(const char *name, intptr_t dest, int32_t soft);
+int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
+int32_t MatchPatternNoCase(const char *pat, const char *str);
 
 struct DateStamp *DateStamp(struct DateStamp *ds);
 void Delay(int32_t ticks);

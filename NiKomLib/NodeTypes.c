@@ -1,5 +1,8 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <dos/dos.h>
+#endif
 #include "NiKomStr.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"

@@ -6,8 +6,14 @@
 #include "NiKomLib.h"
 #endif
 
+#ifdef NIKOM_AMIGA
 #ifndef DOS_DOS_H
 #include <dos/dos.h>
+#endif
+#else
+#include "PlatformDOS.h"
+struct RexxMsg;
+struct TagItem;
 #endif
 
 #include "NiKomCompat.h"

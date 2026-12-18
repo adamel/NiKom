@@ -20,6 +20,9 @@ struct Catalog {
 #ifndef TAG_DONE
 # define TAG_DONE 0
 #endif
+#ifndef OC_Language
+# define OC_Language 0x80090002UL
+#endif
 
 struct Catalog *OpenCatalog(struct Locale *locale, const char *name,
                             uint32_t tag1, ...);

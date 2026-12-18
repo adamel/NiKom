@@ -118,13 +118,16 @@ INIT_BIN = $(INIT_OBJDIR)/InitNiKom
 SETNODE_OBJDIR = Tools/SetNodeState/build-linux
 SETNODE_BIN = $(SETNODE_OBJDIR)/SetNodeState
 
+CRYPT_OBJDIR = Tools/CryptPasswords/build-linux
+CRYPT_BIN = $(CRYPT_OBJDIR)/CryptPasswords
+
 .PHONY: all platform util nikomlib nodes daemon tools clean
 
 all: platform util nikomlib nodes $(NIKOMD_BIN) tools
 
 daemon: $(NIKOMD_BIN)
 
-tools: $(INIT_BIN) $(SETNODE_BIN)
+tools: $(INIT_BIN) $(SETNODE_BIN) $(CRYPT_BIN)
 
 platform: $(PLATFORM_LIB)
 
@@ -206,6 +209,12 @@ $(SETNODE_OBJDIR):
 $(SETNODE_BIN): Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) | $(SETNODE_OBJDIR)
 	$(CC) $(UTIL_CFLAGS) Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) -o $@
 
+$(CRYPT_OBJDIR):
+	$(MKDIR_P) $(CRYPT_OBJDIR)
+
+$(CRYPT_BIN): Tools/CryptPasswords/CryptPasswords.c NiKomLib/FCrypt.c $(PLATFORM_LIB) | $(CRYPT_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) Tools/CryptPasswords/CryptPasswords.c NiKomLib/FCrypt.c $(PLATFORM_LIB) -o $@
+
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB) $(NIKOMD_BIN)
-	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR) $(INIT_OBJDIR) $(SETNODE_OBJDIR)
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR) $(INIT_OBJDIR) $(SETNODE_OBJDIR) $(CRYPT_OBJDIR)

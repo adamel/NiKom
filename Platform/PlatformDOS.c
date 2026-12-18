@@ -683,6 +683,35 @@ int32_t MatchPatternNoCase(const char *pat, const char *str) {
   return matchAmigaWild(pat, str) ? DOSTRUE : DOSFALSE;
 }
 
+int32_t GetVar(const char *name, char *buffer, int32_t size, uint32_t flags) {
+  const char *val;
+  size_t len;
+  (void)flags;
+  if(name == NULL || buffer == NULL || size <= 0) {
+    return -1;
+  }
+  val = getenv(name);
+  if(val == NULL) {
+    return -1;
+  }
+  len = strlen(val);
+  if(len >= (size_t)size) {
+    len = (size_t)size - 1;
+  }
+  memcpy(buffer, val, len);
+  buffer[len] = '\0';
+  return (int32_t)len;
+}
+
+int32_t SetVar(const char *name, const char *buffer, int32_t size, uint32_t flags) {
+  (void)size;
+  (void)flags;
+  if(name == NULL || buffer == NULL) {
+    return DOSFALSE;
+  }
+  return setenv(name, buffer, 1) == 0 ? DOSTRUE : DOSFALSE;
+}
+
 struct DateStamp *DateStamp(struct DateStamp *ds) {
   if(ds == NULL) {
     return NULL;

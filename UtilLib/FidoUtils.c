@@ -109,27 +109,17 @@ int GetNextMsgNum(char *dir) {
   char path[100], buffer[20];
   strcpy(path, dir);
   AddPart(path, "NiKomNext", 100);
-#ifdef NIKOM_AMIGA
   if(GetVar(path, buffer, 19, GVF_GLOBAL_ONLY) == -1) {
     return 2;
   }
   return atoi(buffer);
-#else
-  (void)buffer;
-  return 2;
-#endif
 }
 
 void SetNextMsgNum(char *dir, int msgNum) {
   char path[100], buffer[20];
   strcpy(path, dir);
   AddPart(path, "NiKomNext", 100);
-#ifdef NIKOM_AMIGA
   sprintf(buffer, "%d", msgNum);
   SetVar(path, buffer, -1, GVF_GLOBAL_ONLY);
-#else
-  (void)buffer;
-  (void)msgNum;
-#endif
 }
 

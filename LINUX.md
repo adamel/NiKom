@@ -21,6 +21,7 @@ This produces:
 - `Tools/SetNodeState/build-linux/SetNodeState` — CLI node-state tool
 - `Tools/CryptPasswords/build-linux/CryptPasswords` — password encryption tool
 - `Tools/NiKomFido/build-linux/NiKomFido` — FidoNet update/rescan CLI tool
+- `Tools/NiKomRx/build-linux/nikom-rx` — CLI client to run REXX scripts (`RUNREXX`)
 - `Platform/libnikomplatform.a`, `UtilLib/build-linux/libnikomutils.a`,
   `NiKomLib/build-linux/libnikom.a`, `Nodes/build-linux/libnikomnodes.a`
 
@@ -72,6 +73,8 @@ over an `AF_UNIX` stream socket:
 - `SHUTDOWN` — requests a clean daemon shutdown
 - `UPDATEFIDO`, `RESCANCONF <conf>`, `RESCANALLCONF`, `RENUMBERCONF <conf> <low>`,
   `INITCOMMENTS <conf>` — FidoNet maintenance commands (used by `NiKomFido`)
+- `RUNREXX <script> [args...]` — executes a REXX script with `SAY` output
+  streamed back (used by `nikom-rx` and `nikom-run <inst> rx`)
 
 `SetNodeState` connects to this socket automatically (`--socket`, `$NIKOM_SOCKET`,
 or `$NIKOM_TMP/nikomd.sock`):
@@ -93,8 +96,10 @@ or `$NIKOM_TMP/nikomd.sock`):
 - `InitNiKom`, `CryptPasswords`, and Unix-socket `SetNodeState` / `NiKomFido`
 - FidoNet modules (`BTree`, `ReadFidoText`, `Matrix`, `Echo`, `FidoMeet`) and
   startup Fido forum scanning
-- ARexx scripts (`NiKom:rexx/ExtKom*.nik`) and `NIKOM` server REXX functions
-  via embedded Regina REXX (`libregina`)
+- ARexx scripts (`NiKom:rexx/ExtKom*.nik`), standalone CLI scripts
+  (`nikom-rx` / `RUNREXX`), and `NIKOM` server REXX functions via embedded
+  Regina REXX (`libregina`)
+- `runfifo` / `runrawfifo` (`ExecFifo`) interactive shell/doors via POSIX PTY
 
 **Deferred:**
-- XPR file transfers, FIFO doors, and offline QWK/grab (Phase 6)
+- XPR file transfers and offline QWK/grab (Phase 6)

@@ -72,6 +72,7 @@ int32_t Write(BPTR fh, const void *buffer, int32_t length);
 int32_t Seek(BPTR fh, int32_t position, int32_t mode);
 char *FGets(BPTR fh, char *buf, uint32_t buflen);
 int32_t FPuts(BPTR fh, const char *str);
+int32_t FGetC(BPTR fh);
 int32_t FPutC(BPTR fh, int32_t ch);
 int32_t Flush(BPTR fh);
 
@@ -94,7 +95,19 @@ int32_t MatchPatternNoCase(const char *pat, const char *str);
 int32_t GetVar(const char *name, char *buffer, int32_t size, uint32_t flags);
 int32_t SetVar(const char *name, const char *buffer, int32_t size, uint32_t flags);
 
+#define FORMAT_DOS 0
+
+struct DateTime {
+  struct DateStamp dat_Stamp;
+  uint8_t dat_Format;
+  uint8_t dat_Flags;
+  char *dat_StrDay;
+  char *dat_StrDate;
+  char *dat_StrTime;
+};
+
 struct DateStamp *DateStamp(struct DateStamp *ds);
+int32_t DateToStr(struct DateTime *dt);
 void Delay(int32_t ticks);
 int32_t IoErr(void);
 

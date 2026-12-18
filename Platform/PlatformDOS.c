@@ -720,6 +720,58 @@ struct DateStamp *DateStamp(struct DateStamp *ds) {
   return ds;
 }
 
+int32_t FGetC(BPTR fh) {
+  int ch;
+  if(fh == NULL) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  ch = fgetc((FILE *)fh);
+  if(ch == EOF) {
+    g_lastIoErr = ferror((FILE *)fh) ? (int32_t)errno : 0;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)ch;
+}
+
+int32_t DateToStr(struct DateTime *dt) {
+  static const char *months[12] = {
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  };
+  static const char *days[7] = {
+    "Sunday", "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday"
+  };
+  time_t t;
+  struct tm *tm;
+
+  if(dt == NULL) {
+    return DOSFALSE;
+  }
+  t = (time_t)((long)dt->dat_Stamp.ds_Days * 86400L +
+               (long)dt->dat_Stamp.ds_Minute * 60L +
+               (long)(dt->dat_Stamp.ds_Tick / TICKS_PER_SECOND) +
+               AMIGA_EPOCH_OFFSET);
+  tm = localtime(&t);
+  if(tm == NULL) {
+    return DOSFALSE;
+  }
+  if(dt->dat_StrDay != NULL) {
+    strcpy(dt->dat_StrDay, days[tm->tm_wday]);
+  }
+  if(dt->dat_StrDate != NULL) {
+    sprintf(dt->dat_StrDate, "%02d-%s-%02d",
+            tm->tm_mday, months[tm->tm_mon], tm->tm_year % 100);
+  }
+  if(dt->dat_StrTime != NULL) {
+    sprintf(dt->dat_StrTime, "%02d:%02d:%02d",
+            tm->tm_hour, tm->tm_min, tm->tm_sec);
+  }
+  return DOSTRUE;
+}
+
 void Delay(int32_t ticks) {
   struct timespec ts;
   if(ticks <= 0) {

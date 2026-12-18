@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "NiKomStr.h"
+#include "NiKomEndian.h"
 
 #include "DiskMem.h"
 
@@ -39,8 +40,17 @@ int CreateDiskMem(char *path, int blockSize) {
     return 0;
   }
 
+#ifdef NIKOM_AMIGA
   md.blockSize = blockSize;
   res = (Write(fh, &md, sizeof(struct DiskMemMetadata)) == sizeof(struct DiskMemMetadata));
+#else
+  {
+    uint8_t mdBuf[4];
+    (void)md;
+    NiKomPutBE32(mdBuf, (uint32_t)blockSize);
+    res = (Write(fh, mdBuf, 4) == 4);
+  }
+#endif
   Close(fh);
   return res;
 }
@@ -64,12 +74,24 @@ struct DiskMem *OpenDiskMem(char *path) {
     return NULL;
   }
 
+#ifdef NIKOM_AMIGA
   if(Read(diskMem->fileHandle, &diskMem->metadata, sizeof(struct DiskMemMetadata))
      != sizeof(struct DiskMemMetadata)) {
     Close(diskMem->fileHandle);
     FreeMem(diskMem, sizeof(struct DiskMem));
     return NULL;
   }
+#else
+  {
+    uint8_t mdBuf[4];
+    if(Read(diskMem->fileHandle, mdBuf, 4) != 4) {
+      Close(diskMem->fileHandle);
+      FreeMem(diskMem, sizeof(struct DiskMem));
+      return NULL;
+    }
+    diskMem->metadata.blockSize = (int)(int32_t)NiKomGetBE32(mdBuf);
+  }
+#endif
   if(diskMem->metadata.blockSize <= 0 || diskMem->metadata.blockSize > 200000) {
     Close(diskMem->fileHandle);
     FreeMem(diskMem, sizeof(struct DiskMem));
@@ -89,7 +111,11 @@ int GetDiskMemBlockSize(struct DiskMem *diskMem) {
 
 int AllocateDiskMemBlock(struct DiskMem *diskMem) {
   BPTR fh;
-  long bitmapSize, bitmapBytes, oldBitmapSize;
+  int32_t bitmapSize, oldBitmapSize;
+  long bitmapBytes;
+#ifndef NIKOM_AMIGA
+  uint8_t sizeBuf[4];
+#endif
   char bitmapFileName[100], *bitmap;
   int block, arraySize;
 
@@ -100,10 +126,18 @@ int AllocateDiskMemBlock(struct DiskMem *diskMem) {
     }
     bitmapSize = 0;
   } else {
-    if(Read(fh, &bitmapSize, sizeof(long)) != sizeof(long)) {
+#ifdef NIKOM_AMIGA
+    if(Read(fh, &bitmapSize, 4) != 4) {
       Close(fh);
       return -1;
     }
+#else
+    if(Read(fh, sizeBuf, 4) != 4) {
+      Close(fh);
+      return -1;
+    }
+    bitmapSize = (int32_t)NiKomGetBE32(sizeBuf);
+#endif
   }
   oldBitmapSize = bitmapSize;
 
@@ -137,14 +171,23 @@ int AllocateDiskMemBlock(struct DiskMem *diskMem) {
       Close(fh);
       return -1;
     }
-    if(Write(fh, &bitmapSize, sizeof(long)) != sizeof(long)) {
+#ifdef NIKOM_AMIGA
+    if(Write(fh, &bitmapSize, 4) != 4) {
       FreeMem(bitmap, arraySize);
       Close(fh);
       return -1;
     }
+#else
+    NiKomPutBE32(sizeBuf, (uint32_t)bitmapSize);
+    if(Write(fh, sizeBuf, 4) != 4) {
+      FreeMem(bitmap, arraySize);
+      Close(fh);
+      return -1;
+    }
+#endif
   }
 
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     FreeMem(bitmap, arraySize);
     Close(fh);
     return -1;
@@ -167,7 +210,7 @@ void FreeDiskMemBlock(struct DiskMem *diskMem, int block) {
   if((fh = Open(bitmapFileName, MODE_OLDFILE)) == NULL) {
     return;
   }
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     Close(fh);
     return;
   }
@@ -176,7 +219,7 @@ void FreeDiskMemBlock(struct DiskMem *diskMem, int block) {
     return;
   }
   bits &= ~(1 << 7 - (block % 8));
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     Close(fh);
     return;
   }
@@ -188,7 +231,7 @@ void FreeDiskMemBlock(struct DiskMem *diskMem, int block) {
 }
 
 char *dataFileName(struct DiskMem *diskMem, int block) {
-  static char fileName[120];
+  static NIKOM_TLS char fileName[120];
   sprintf(fileName, "%s.data%d", diskMem->path, block / BLOCKS_PER_FILE(diskMem));
   return fileName;
 }

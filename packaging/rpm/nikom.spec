@@ -44,6 +44,7 @@ install -m 0755 InitNiKom/build-linux/InitNiKom %{buildroot}%{_bindir}/InitNiKom
 install -m 0755 Tools/SetNodeState/build-linux/SetNodeState %{buildroot}%{_bindir}/SetNodeState
 install -m 0755 Tools/CryptPasswords/build-linux/CryptPasswords %{buildroot}%{_bindir}/CryptPasswords
 install -m 0755 Tools/NiKomFido/build-linux/NiKomFido %{buildroot}%{_bindir}/NiKomFido
+install -m 0755 Tools/NiKomRx/build-linux/nikom-rx %{buildroot}%{_bindir}/nikom-rx
 install -m 0755 scripts/systemd/nikom-run %{buildroot}%{_bindir}/nikom-run
 
 # Read-only catalogs, distribution skeleton, and helper scripts (root:root)
@@ -95,6 +96,7 @@ fi
 %{_bindir}/SetNodeState
 %{_bindir}/CryptPasswords
 %{_bindir}/NiKomFido
+%{_bindir}/nikom-rx
 %{_bindir}/nikom-run
 %{_datadir}/nikom/
 %{_unitdir}/nikomd@.service

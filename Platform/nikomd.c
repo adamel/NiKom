@@ -174,6 +174,101 @@ static int openListenSocket(const char *bindAddr, int port) {
   return fd;
 }
 
+static void writeAllFd(int fd, const char *buf, size_t len) {
+  size_t off = 0;
+  while (off < len) {
+    ssize_t n = write(fd, buf + off, len - off);
+    if (n <= 0) {
+      break;
+    }
+    off += (size_t)n;
+  }
+}
+
+struct RexxCLIJob {
+  int clientFd;
+  char cmd[1024];
+};
+
+static void *rexxCLIThreadMain(void *arg) {
+  struct RexxCLIJob *job = (struct RexxCLIJob *)arg;
+  const char *p = job->cmd + 8;
+  const char *space;
+  char script[1024];
+  const char *argStr = "";
+  size_t slen;
+  int rc = 0, res;
+  char hdr[1100];
+
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (*p == '\0') {
+    strcpy(hdr, "E:usage: RUNREXX <script> [args...]\n");
+    writeAllFd(job->clientFd, hdr, strlen(hdr));
+    close(job->clientFd);
+    free(job);
+    return NULL;
+  }
+  space = p;
+  while (*space != '\0' && *space != ' ' && *space != '\t') {
+    space++;
+  }
+  slen = (size_t)(space - p);
+  if (slen >= sizeof(script)) {
+    slen = sizeof(script) - 1;
+  }
+  memcpy(script, p, slen);
+  script[slen] = '\0';
+  while (*space == ' ' || *space == '\t') {
+    space++;
+  }
+  if (*space != '\0') {
+    argStr = space;
+  }
+
+  res = PlatformRexxRunScriptCLI(script, argStr, &rc, job->clientFd);
+  if (res < 0) {
+    if (res == -1) {
+      snprintf(hdr, sizeof(hdr), "E:could not open or run '%s'\n", script);
+    } else {
+      snprintf(hdr, sizeof(hdr), "E:REXX error %d (rc=%d)\n", -res, rc);
+    }
+    writeAllFd(job->clientFd, hdr, strlen(hdr));
+  } else {
+    snprintf(hdr, sizeof(hdr), "R:%d\n", rc);
+    writeAllFd(job->clientFd, hdr, strlen(hdr));
+  }
+  PlatformRexxThreadCleanup();
+  close(job->clientFd);
+  free(job);
+  return NULL;
+}
+
+static int handleRexxCLI(const char *cmd, int clientFd) {
+  struct RexxCLIJob *job = (struct RexxCLIJob *)malloc(sizeof(*job));
+  pthread_t th;
+
+  if (job == NULL) {
+    const char *err = "E:out of memory\n";
+    writeAllFd(clientFd, err, strlen(err));
+    close(clientFd);
+    return 1;
+  }
+  job->clientFd = clientFd;
+  strncpy(job->cmd, cmd, sizeof(job->cmd) - 1);
+  job->cmd[sizeof(job->cmd) - 1] = '\0';
+  if (pthread_create(&th, NULL, rexxCLIThreadMain, job) == 0) {
+    pthread_detach(th);
+  } else {
+    const char *err = "E:failed to start REXX thread\n";
+    writeAllFd(clientFd, err, strlen(err));
+    close(clientFd);
+    free(job);
+  }
+  return 1;
+}
+
 static void *serverThreadMain(void *arg) {
   (void)arg;
   NiKServerRunLoop();
@@ -415,6 +510,7 @@ int main(int argc, char **argv) {
 
   if (sockPath != NULL) {
     PlatformCLISetFidoHandler(handleFidoCLI);
+    PlatformCLISetRexxHandler(handleRexxCLI);
     cliFd = PlatformCLIOpenListener(sockPath);
     if (cliFd >= 0) {
       printf("nikomd CLI socket listening on %s\n", sockPath);

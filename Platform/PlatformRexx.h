@@ -28,6 +28,8 @@ void DeleteArgstring(char *argstring);
 int PlatformRexxInit(void);
 void PlatformRexxThreadCleanup(void);
 int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc);
+int PlatformRexxRunScriptCLI(const char *amigaPath, const char *argStr,
+                             int *outRc, int ioFd);
 
 #endif /* NIKOM_AMIGA */
 

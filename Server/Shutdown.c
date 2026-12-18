@@ -1,10 +1,18 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #ifdef HAVE_PROTO_ALIB_H
 /* For DeletePort() */
 # include <proto/alib.h>
 #endif
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformUI.h"
+#include "PlatformIPC.h"
+#include "PlatformSync.h"
+#include "NiKomList.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include "NiKomStr.h"
@@ -17,8 +25,7 @@
 
 #define OK	     0
 
-// TODO: Get rid of these prototypes
-void writeinfo(void);
+#include "ServerFuncs.h"
 
 void freefilemem(void) {
 	int x;
@@ -34,8 +41,12 @@ void freefilemem(void) {
 
 void freemotmem(void) {
 	struct ExtMote *pek;
-	while((pek=(struct ExtMote *)RemHead((struct List *)&Servermem->mot_list)))
+	while((pek=(struct ExtMote *)RemHead((struct List *)&Servermem->mot_list))) {
+#ifndef NIKOM_AMIGA
+		DestroySemaphore(&pek->fidoCommentsSemaphore);
+#endif
 		FreeMem(pek,sizeof(struct ExtMote));
+	}
 }
 
 void freeshortusermem(void) {
@@ -64,6 +75,7 @@ void freeusermessagesmem(void) {
 }
 
 void cleanup(int exitCode,char *errorMsg) {
+#ifdef NIKOM_AMIGA
   if(rexxport) {
     RegisterARexxFunctionHost(FALSE);
     DeletePort(rexxport);
@@ -71,6 +83,9 @@ void cleanup(int exitCode,char *errorMsg) {
   if(NiKomBase) {
     InitServermem(NULL); /* Stänger av nikom.library */
   }
+#else
+  InitServermem(NULL);
+#endif
   if(Servermem) {
     if(exitCode == OK) {
       writeinfo();
@@ -81,12 +96,23 @@ void cleanup(int exitCode,char *errorMsg) {
     FreeAllConfigs(Servermem->cfg);
     freemotmem();
     freeshortusermem();
+#ifndef NIKOM_AMIGA
+    {
+      int i;
+      FreeRetiredConfigs();
+      for(i = 0; i < NIKSEM_NOOF; i++) {
+        DestroySemaphore(&Servermem->semaphores[i]);
+      }
+    }
+#endif
     if(Servermem->confTexts.texts != NULL) {
       FreeMem(Servermem->confTexts.texts,
               Servermem->confTexts.arraySize * sizeof(short));
     }
     FreeMem(Servermem,sizeof(struct System));
+    Servermem = NULL;
   }
+#ifdef NIKOM_AMIGA
   if(NiKWindow) CloseWindow(NiKWindow);
   if(nodereplyport) DeleteMsgPort(nodereplyport);
   if(permitport) DeletePort(permitport);
@@ -96,6 +122,9 @@ void cleanup(int exitCode,char *errorMsg) {
   if(IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
   if(NiKPort) DeletePort(NiKPort);
   if(startupPort) DeletePort(startupPort);
+#else
+  PlatformIPCShutdown();
+#endif
 
   if(exitCode != OK) {
     printf("\n\nShutting down NiKServer with error code %d: %s\n",

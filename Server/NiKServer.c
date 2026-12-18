@@ -1,15 +1,25 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <intuition/intuition.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformDOS.h"
+#include "PlatformIPC.h"
+#include "PlatformSync.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
 #include <time.h>
+#ifdef NIKOM_AMIGA
 #include <rexx/storage.h>
+#endif
 #include "NiKomStr.h"
 #include "NiKomSerialize.h"
 #include "ServerFuncs.h"
@@ -127,6 +137,7 @@ void writeinfo(void) {
 	}
 }
 
+#ifdef NIKOM_AMIGA
 int main(void) {
   int nodeCount = 0, nodeId = 0;
   long windmask, nikPortMask, signals, rexxmask, nodereplymask;
@@ -222,3 +233,65 @@ int main(void) {
   }
   return 0;
 }
+#else /* !NIKOM_AMIGA */
+
+void NiKServerStartup(void) {
+  startupNiKom();
+  printf("NiKServer up and running.\n");
+  fflush(stdout);
+}
+
+void NiKServerShutdown(void) {
+  cleanup(EXIT_OK, "");
+}
+
+void NiKServerRunLoop(void) {
+  int nodeCount = 0, nodeId;
+  struct NiKMess *MyNiKMess;
+
+  while(PlatformIPCGetNext(&MyNiKMess)) {
+    NiKForbid();
+    switch(MyNiKMess->kommando) {
+    case NYNOD:
+      if(nodeCount < MAXNOD) {
+        nodeCount++;
+        nodeId = -1;
+        while(Servermem->nodeInfo[++nodeId].nodeType);
+        Servermem->nodeInfo[nodeId].nodeType = (long)MyNiKMess->data;
+        MyNiKMess->nod = (char)nodeId;
+        MyNiKMess->data = (intptr_t)Servermem;
+      } else {
+        MyNiKMess->data = 0;
+      }
+      break;
+    case NODSLUTAR:
+      nodeCount--;
+      Servermem->nodeInfo[(int)MyNiKMess->nod].nodeType = 0;
+      break;
+    case SPARATEXTEN:
+      sparatext(MyNiKMess);
+      break;
+    case FORBID:
+      break;
+    case RADERATEXTER:
+      purgeOldTexts((int)MyNiKMess->data);
+      break;
+    case READCFG:
+      MyNiKMess->data = ReReadConfigs();
+      break;
+    case WRITEINFO:
+      writeinfo();
+      break;
+    case GETADRESS:
+      MyNiKMess->data = (intptr_t)Servermem;
+      break;
+    case NIKMESS_SETNODESTATE:
+      setnodestate(MyNiKMess);
+      break;
+    }
+    NiKPermit();
+    PlatformIPCReply(MyNiKMess);
+  }
+}
+
+#endif /* NIKOM_AMIGA */

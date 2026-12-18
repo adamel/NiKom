@@ -74,5 +74,6 @@ void rexxconsoletext(struct RexxMsg *);
 void rexxcheckuserpassword(struct RexxMsg *);
 
 /* NodeComm.c */
+void writeinfo(void);
 void setnodestate(struct NiKMess *);
 long sendnodemess(short, long, long, long, long);

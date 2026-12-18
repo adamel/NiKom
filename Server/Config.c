@@ -957,6 +957,26 @@ void FreeAllConfigs(struct Config *cfg) {
   FreeMem(cfg, sizeof(struct Config));
 }
 
+#ifndef NIKOM_AMIGA
+struct RetiredConfig {
+  struct Config *cfg;
+  struct RetiredConfig *next;
+};
+
+static struct RetiredConfig *g_retiredConfigs = NULL;
+
+void FreeRetiredConfigs(void) {
+  struct RetiredConfig *it = g_retiredConfigs, *next;
+  g_retiredConfigs = NULL;
+  while(it != NULL) {
+    next = it->next;
+    FreeAllConfigs(it->cfg);
+    free(it);
+    it = next;
+  }
+}
+#endif
+
 int ReReadConfigs(void) {
   struct Config *newCfg, *oldCfg;
 
@@ -964,7 +984,18 @@ int ReReadConfigs(void) {
   if(newCfg != NULL) {
     oldCfg = Servermem->cfg;
     Servermem->cfg = newCfg;
+#ifdef NIKOM_AMIGA
     FreeAllConfigs(oldCfg);
+#else
+    if(oldCfg != NULL) {
+      struct RetiredConfig *rc = (struct RetiredConfig *)malloc(sizeof(*rc));
+      if(rc != NULL) {
+        rc->cfg = oldCfg;
+        rc->next = g_retiredConfigs;
+        g_retiredConfigs = rc;
+      }
+    }
+#endif
   }
   return newCfg != NULL;
 }

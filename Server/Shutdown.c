@@ -1,10 +1,17 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #ifdef HAVE_PROTO_ALIB_H
 /* For DeletePort() */
 # include <proto/alib.h>
 #endif
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformUI.h"
+#include "PlatformIPC.h"
+#include "NiKomList.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include "NiKomStr.h"
@@ -56,6 +63,7 @@ void freegroupmem(void) {
 }
 
 void cleanup(int exitCode,char *errorMsg) {
+#ifdef NIKOM_AMIGA
   if(rexxport) {
     RegisterARexxFunctionHost(FALSE);
     DeletePort(rexxport);
@@ -63,6 +71,9 @@ void cleanup(int exitCode,char *errorMsg) {
   if(NiKomBase) {
     InitServermem(NULL); /* Stänger av nikom.library */
   }
+#else
+  InitServermem(NULL);
+#endif
   if(Servermem) {
     if(exitCode == OK) {
       writeinfo();
@@ -77,7 +88,9 @@ void cleanup(int exitCode,char *errorMsg) {
               Servermem->confTexts.arraySize * sizeof(short));
     }
     FreeMem(Servermem,sizeof(struct System));
+    Servermem = NULL;
   }
+#ifdef NIKOM_AMIGA
   if(NiKWindow) CloseWindow(NiKWindow);
   if(nodereplyport) DeleteMsgPort(nodereplyport);
   if(permitport) DeletePort(permitport);
@@ -87,6 +100,9 @@ void cleanup(int exitCode,char *errorMsg) {
   if(IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
   if(NiKPort) DeletePort(NiKPort);
   if(startupPort) DeletePort(startupPort);
+#else
+  PlatformIPCShutdown();
+#endif
 
   if(exitCode != OK) {
     printf("\n\nShutting down NiKServer with error code %d: %s\n",

@@ -1,4 +1,5 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <dos/dos.h>
 #include <dos/exall.h>
 #include <exec/memory.h>
@@ -10,6 +11,14 @@
 #endif
 #include <proto/intuition.h>
 #include <proto/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#include "PlatformIPC.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,6 +67,7 @@ struct Window *NiKWindow;
 struct System *Servermem;
 
 void startupNiKom(void) {
+#ifdef NIKOM_AMIGA
   struct MsgPort *port, *existingStartupPort;
 
   Forbid();
@@ -75,6 +85,7 @@ void startupNiKom(void) {
     printf("Can't create message port 'NiKomStartup'\n");
     exit(10);
   }
+#endif
   openLibrariesAndPorts();
   setupServermem();
   initLanguages();
@@ -102,6 +113,10 @@ void startupNiKom(void) {
 }
 
 void RegisterARexxFunctionHost(int add) {
+#ifndef NIKOM_AMIGA
+  (void)add;
+}
+#else
   struct RexxMsg *mess;
   struct MsgPort *rexxmastport;
   if(!(mess=(struct RexxMsg *)AllocMem(sizeof(struct RexxMsg),
@@ -131,8 +146,13 @@ void RegisterARexxFunctionHost(int add) {
   GetMsg(rexxport);
   FreeMem(mess, sizeof(struct RexxMsg));
 }
+#endif
 
 void openLibrariesAndPorts(void) {
+#ifndef NIKOM_AMIGA
+  PlatformIPCInit();
+}
+#else
   struct MsgPort *rexxmastport;
   if(!(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library",
                                                            MINOSVERSION))) {
@@ -157,8 +177,10 @@ void openLibrariesAndPorts(void) {
     cleanup(EXIT_ERROR, "Can't find port 'REXX' (ARexx master server)");
   }
 }
+#endif
 
 void publishPorts(void) {
+#ifdef NIKOM_AMIGA
   if(!(permitport = (struct MsgPort *)CreatePort("NiKomPermit",0))) {
     cleanup(EXIT_ERROR,"Can't open port 'NiKomPermit'");
   }
@@ -173,6 +195,7 @@ void publishPorts(void) {
     DeletePort(startupPort);
     startupPort = NULL;
   }
+#endif
 }
 
 void setupServermem(void) {
@@ -246,14 +269,14 @@ void readTextInfo(void) {
   UnLock(lock);
   FreeMem(fib,sizeof(struct FileInfoBlock));
   
-  if(low == -1L) {
+  if(low == (ULONG)-1L) {
     printf("No Head.dat files found. Assuming system has no texts yet.\n");
     Servermem->info.hightext = -1L;
     Servermem->info.lowtext = 0L;
     return;
   }
 
-  sprintf(filename, "NiKom:Moten/Head%ld.dat", low);
+  sprintf(filename, "NiKom:Moten/Head%ld.dat", (long)low);
   if(!(fh = Open(filename, MODE_OLDFILE))) {
     printf("Can't open %s.\n", filename);
     cleanup(EXIT_ERROR, "Couldn't get lowest textnumber.");
@@ -269,7 +292,7 @@ void readTextInfo(void) {
   Servermem->info.lowtext = readhead.nummer;
   Close(fh);
   
-  sprintf(filename,"NiKom:Moten/Head%ld.dat", high);
+  sprintf(filename,"NiKom:Moten/Head%ld.dat", (long)high);
   if(!(fh = Open(filename,MODE_OLDFILE))) {
     printf("Can't open %s.\n", filename);
     cleanup(EXIT_ERROR, "Couldn't get highest textnumber.");
@@ -477,6 +500,27 @@ int readSingleUser(int userId) {
 }
 
 int scanUserDir(char *dirname) {
+#ifndef NIKOM_AMIGA
+  BPTR lock;
+  struct FileInfoBlock fib;
+  char path[100];
+  printf("  Reading user directory %s...\n", dirname);
+  sprintf(path, "NiKom:Users/%s", dirname);
+  if(!(lock = Lock(path, ACCESS_READ))) {
+    cleanup(EXIT_ERROR, "Could not Lock() NiKom:Users/x");
+  }
+  if(Examine(lock, &fib)) {
+    while(ExNext(lock, &fib)) {
+      if(fib.fib_DirEntryType <= 0) continue;
+      if(!readSingleUser(atoi(fib.fib_FileName))) {
+        UnLock(lock);
+        return 0;
+      }
+    }
+  }
+  UnLock(lock);
+  return 1;
+#else
   BPTR lock;
   int goon;
   char __aligned buffer[2048];
@@ -524,9 +568,33 @@ int scanUserDir(char *dirname) {
   UnLock(lock);
   FreeDosObject(DOS_EXALLCONTROL, ec);
   return 1;
+#endif
 }
 
 void readUserData(void) {
+#ifndef NIKOM_AMIGA
+  BPTR lock;
+  struct FileInfoBlock fib;
+  printf("Reading user data...\n");
+  if(!(lock = Lock("NiKom:Users", ACCESS_READ))) {
+    cleanup(EXIT_ERROR, "Could not Lock() NiKom:Users\n");
+  }
+  if(Examine(lock, &fib)) {
+    while(ExNext(lock, &fib)) {
+      if(fib.fib_DirEntryType <= 0) continue;
+      if(!scanUserDir(fib.fib_FileName)) {
+        UnLock(lock);
+        cleanup(EXIT_ERROR, "Could not read users.");
+      }
+    }
+  }
+  UnLock(lock);
+  if(!IsListEmpty(&Servermem->user_list)) {
+    printf("Read users (Highest id: %ld)\n",
+           ((struct ShortUser *)Servermem->user_list.mlh_TailPred)->nummer);
+    printf("User #0 : %s\n",((struct ShortUser *)Servermem->user_list.mlh_Head)->namn);
+  }
+#else
   BPTR lock;
   int goon;
   char __aligned buffer[2048];
@@ -576,6 +644,7 @@ void readUserData(void) {
   printf("Read users (Highest id: %ld)\n",
          ((struct ShortUser *)Servermem->user_list.mlh_TailPred)->nummer);
   printf("User #0 : %s\n",((struct ShortUser *)Servermem->user_list.mlh_Head)->namn);
+#endif
 }
 
 void readLastLogins(void) {
@@ -668,8 +737,12 @@ void scanFidoConferences(void) {
     if(conf->type != MOTE_FIDO) {
       continue;
     }
+#ifdef NIKOM_AMIGA
     printf("   %s...\n", conf->namn);
     ReScanFidoConf(conf, 0);
+#else
+    printf("   %s (skipped on non-Amiga)\n", conf->namn);
+#endif
   }
 }
 
@@ -694,6 +767,7 @@ void openWindow(void) {
 
   strcpy(NiKomReleaseStr, NIKRELEASE " (" __DATE__ " " __TIME__ ")");
   sprintf(windowTitle, "NiKom %s,  0 noder aktiva", NiKomReleaseStr);
+#ifdef NIKOM_AMIGA
   if(!(lockscreen = LockPubScreen(pubscreen[0] == '-' ? NULL : pubscreen))) {
     cleanup(EXIT_ERROR,"Kunde inte låsa angiven Public Screen\n");
   }
@@ -717,4 +791,5 @@ void openWindow(void) {
   if(NiKWindow == NULL) {
     cleanup(EXIT_ERROR, "Could not open window.");
   }
+#endif
 }

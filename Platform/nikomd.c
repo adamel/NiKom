@@ -37,6 +37,7 @@
 #include "PlatformIPC.h"
 #include "PlatformIO.h"
 #include "PlatformCLI.h"
+#include "PlatformRexx.h"
 #include "PlatformString.h"
 
 /* Server lifecycle entry points (compiled with -DNIKOM_DAEMON_EMBEDDED). */
@@ -229,6 +230,9 @@ static void *nodeThreadMain(void *arg) {
   Servermem->nodeInfo[nodnr].connectBps = 57600;
   Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
 
+  if (Servermem->cfg->ar.preinlogg) {
+    sendautorexx(Servermem->cfg->ar.preinlogg);
+  }
   sendfile("NiKom:Texter/Login.txt");
   going = TRUE;
   newUser = FALSE;
@@ -309,13 +313,20 @@ static void *nodeThreadMain(void *arg) {
     LogEvent(USAGE_LOG, INFO, "%s logged out from node %d (%d written, %d read)",
              getusername(inloggad), nodnr, Statstr.write, Statstr.read);
   }
-  if (!ConnectionLost()) {
+  if (ConnectionLost()) {
+    if (Servermem->cfg->ar.cardropped) {
+      sendautorexx(Servermem->cfg->ar.cardropped);
+    }
+  } else {
     if (nodestate & NIKSTATE_AUTOLOGOUT) {
       SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_AUTO_LOGOUT));
     } else if (nodestate & NIKSTATE_INACTIVITY) {
       SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_INACTIVITY_LOGOUT));
     }
     displaysay();
+    if (Servermem->cfg->ar.utlogg) {
+      sendautorexx(Servermem->cfg->ar.utlogg);
+    }
     SendInfoFile("Logout.txt", 0);
   }
   sprintf(tellstr, "%d", nodnr);
@@ -337,6 +348,7 @@ static void *nodeThreadMain(void *arg) {
   writesenaste();
 
 done:
+  PlatformRexxThreadCleanup();
   freealiasmem();
   freeeditlist();
   CloseIO();
@@ -386,6 +398,7 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
 
   NiKServerStartup();
+  PlatformRexxInit();
   if (pthread_create(&serverThread, NULL, serverThreadMain, NULL) != 0) {
     fprintf(stderr, "nikomd: failed to start server thread\n");
     return 1;

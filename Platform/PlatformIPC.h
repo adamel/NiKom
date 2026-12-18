@@ -18,6 +18,10 @@ int PlatformIPCPostAndWait(struct NiKMess *msg);
 int PlatformIPCGetNext(struct NiKMess **outMsg);
 void PlatformIPCReply(struct NiKMess *msg);
 
+void PlatformIPCRegisterNode(int nodeId, int *nodestatePtr);
+void PlatformIPCUnregisterNode(int nodeId);
+int PlatformIPCSetNodeState(int nodeId, int state);
+
 void NiKForbid(void);
 void NiKPermit(void);
 

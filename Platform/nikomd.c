@@ -185,8 +185,10 @@ static void *nodeThreadMain(void *arg) {
     close(clientFd);
     return NULL;
   }
+  PlatformIPCRegisterNode(nodnr, &nodestate);
   if (!OpenIO(NULL)) {
-    shutdownnode(NODSER);
+    PlatformIPCUnregisterNode(nodnr);
+  shutdownnode(NODSER);
     close(clientFd);
     return NULL;
   }
@@ -275,8 +277,15 @@ static void *nodeThreadMain(void *arg) {
     LogEvent(USAGE_LOG, INFO, "%s logged out from node %d (%d written, %d read)",
              getusername(inloggad), nodnr, Statstr.write, Statstr.read);
   }
-  displaysay();
-  SendInfoFile("Logout.txt", 0);
+  if (!ConnectionLost()) {
+    if (nodestate & NIKSTATE_AUTOLOGOUT) {
+      SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_AUTO_LOGOUT));
+    } else if (nodestate & NIKSTATE_INACTIVITY) {
+      SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_INACTIVITY_LOGOUT));
+    }
+    displaysay();
+    SendInfoFile("Logout.txt", 0);
+  }
   sprintf(tellstr, "loggade just ut fr\xe5n nod %d", nodnr);
   SendUserMessage(inloggad, -1, tellstr, NIK_MESSAGETYPE_LOGNOTIFY);
 
@@ -302,6 +311,7 @@ done:
   if (PlatformIOGetClientFd() >= 0) {
     close(PlatformIOGetClientFd());
   }
+  PlatformIPCUnregisterNode(nodnr);
   shutdownnode(NODSER);
   return NULL;
 }
@@ -325,6 +335,15 @@ int main(int argc, char **argv) {
       bindAddr = argv[++i];
     } else if (strcmp(argv[i], "--socket") == 0 && i + 1 < argc) {
       sockPath = argv[++i];
+    } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+      printf("Usage: %s [options]\n"
+             "  --root <dir>     NiKom root directory (default: $NIKOM_ROOT or .)\n"
+             "  --tmp <dir>      Temporary directory for T:/RAM: (default: $NIKOM_TMP or /tmp)\n"
+             "  --port <port>    TCP Telnet listen port (default: 2323)\n"
+             "  --bind <addr>    IPv4 bind address (default: 0.0.0.0)\n"
+             "  --socket <path>  Unix domain socket path for CLI tools\n"
+             "  --help, -h       Show this help message\n", argv[0]);
+      return 0;
     }
   }
 

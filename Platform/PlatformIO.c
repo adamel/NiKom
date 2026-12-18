@@ -28,6 +28,7 @@
 extern struct System *Servermem;
 extern NIKOM_TLS int inloggad;
 extern NIKOM_TLS int g_userDataSlot;
+extern NIKOM_TLS int nodestate;
 
 static NIKOM_TLS int g_clientFd = -1;
 static NIKOM_TLS int g_isTelnet = 0;
@@ -223,7 +224,7 @@ char gettekn(void) {
   int r;
 
   for (;;) {
-    if (g_immediateLogout || g_connLost) {
+    if (ImmediateLogout() || g_connLost) {
       return 0;
     }
     r = readRawByte(500, &c);
@@ -312,7 +313,7 @@ int puttekn(char *str, int size) {
     len = (size_t)size;
     writeBytesConverted(str, len);
   }
-  return g_immediateLogout ? TRUE : FALSE;
+  return ImmediateLogout() ? TRUE : FALSE;
 }
 
 int serputtekn(char *pekare, int size) {
@@ -342,7 +343,9 @@ int checkcharbuffer(void) {
 }
 
 int ImmediateLogout(void) {
-  return g_immediateLogout;
+  int state = *(volatile int *)&nodestate;
+  return g_immediateLogout ||
+         ((state & (NIKSTATE_NOCARRIER | NIKSTATE_AUTOLOGOUT | NIKSTATE_INACTIVITY)) != 0);
 }
 
 int ConnectionLost(void) {

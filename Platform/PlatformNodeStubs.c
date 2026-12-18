@@ -8,27 +8,13 @@
 #include "Fifo.h"
 
 /*
- * Stubs for deferred Phase 6 (XPR, offline grab) node functions
- * on non-Amiga builds.
+ * Minimal stubs for non-Amiga node builds.
  */
 
-/* NiKTransfer.c (Phase 6: file-area download/upload UI) */
-int download(void) { return 0; }
-int upload(void) { return 0; }
-
-/* NiKOffline.c (Phase 6) */
-int grabtext(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }
-int grabfidotext(int text, struct Mote *m, FILE *fp) {
-  (void)text; (void)m; (void)fp; return 0;
-}
-int grabbrev(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }
-int grabkom(FILE *fp) { (void)fp; return 0; }
-void grab(void) {}
-
-/* NiKUUCico.c */
+/* Legacy UUCP modem callout (Amiga-only) */
 void douucico(void) {}
 
-/* NiKomLib version stub (not yet in static libnikom.a) */
+/* NiKomLib version stub */
 char *GetBuildTime(void) { return __DATE__ " " __TIME__; }
 
 #endif /* !NIKOM_AMIGA */

@@ -1,9 +1,18 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "PlatformTagItem.h"
+#include "NiKomList.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,13 +25,13 @@
 char *hittaefter(char *);
 
 extern struct System *Servermem;
-extern int nodnr,inloggad,radcnt, g_userDataSlot;
-extern char outbuffer[];
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
+extern NIKOM_TLS int nodnr,inloggad,radcnt, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[];
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
 
-struct Header grabhead;
-struct ReadLetter brevgrab;
+NIKOM_TLS struct Header grabhead;
+NIKOM_TLS struct ReadLetter brevgrab;
 
 int grabfidotext(int text,struct Mote *motpek,FILE *fpgrab) {
 	struct FidoText *ft;
@@ -83,7 +92,7 @@ int grabtext(int text,FILE *fpgrab) {
 	if(readtextlines(grabhead.textoffset,grabhead.rader,grabhead.nummer))
 		puttekn("\n\rFel vid läsandet i Text.dat\n\r",-1);
 	for(el=(struct EditLine *)edit_list.mlh_Head;el->line_node.mln_Succ;el=(struct EditLine *)el->line_node.mln_Succ) {
-		if(fputs(el->text,fpgrab)) {
+		if(fputs(el->text,fpgrab) == EOF) {
 			freeeditlist();
 			return(2);
 		}

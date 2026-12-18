@@ -121,7 +121,9 @@ NODES_SRCS = \
 	Nodes/NiKFuncs4.c \
 	Nodes/NiKFuncs5.c \
 	Nodes/NiKFiles.c \
+	Nodes/NiKOffline.c \
 	Nodes/NiKRexx.c \
+	Nodes/NiKTransfer.c \
 	Nodes/NiKVersion.c
 NODES_OBJS = $(patsubst Nodes/%.c,$(NODES_OBJDIR)/%.o,$(NODES_SRCS)) \
 	$(NODES_OBJDIR)/PlatformIO.o \

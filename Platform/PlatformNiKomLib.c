@@ -3,9 +3,11 @@
 #ifndef NIKOM_AMIGA
 
 #include <stdarg.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "Logging.h"
+#include "PlatformTagItem.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
 #include "Funcs.h"
@@ -185,6 +187,78 @@ int WriteConferenceTexts(void) {
 
 int DeleteConferenceTexts(int numberOfTexts) {
   return LIBDeleteConferenceTexts(numberOfTexts, &g_NiKomBase);
+}
+
+static void collectTags(struct TagItem *out, int maxTags,
+                        unsigned long tag1, va_list ap) {
+  int i = 0;
+  unsigned long tag = tag1;
+  while(tag != TAG_DONE && i < maxTags - 1) {
+    out[i].ti_Tag = (Tag)tag;
+    if(tag == WFT_MailDir || tag == WFT_Domain || tag == WFT_Reply) {
+      out[i].ti_Data = (uintptr_t)va_arg(ap, char *);
+    } else {
+      out[i].ti_Data = (uintptr_t)(unsigned int)va_arg(ap, int);
+    }
+    i++;
+    tag = va_arg(ap, unsigned long);
+  }
+  out[i].ti_Tag = TAG_DONE;
+  out[i].ti_Data = 0;
+}
+
+void Matrix2NiKom(void) {
+  LIBMatrix2NiKom(&g_NiKomBase);
+}
+
+struct FidoText *ReadFidoText(char *filename, struct TagItem *tags) {
+  return LIBReadFidoText(filename, tags, &g_NiKomBase);
+}
+
+struct FidoText *ReadFidoTextTags(char *filename, unsigned long tag1Type, ...) {
+  struct TagItem tags[32];
+  va_list ap;
+  va_start(ap, tag1Type);
+  collectTags(tags, 32, tag1Type, ap);
+  va_end(ap);
+  return LIBReadFidoText(filename, tags, &g_NiKomBase);
+}
+
+void FreeFidoText(struct FidoText *fidoText) {
+  LIBFreeFidoText(fidoText);
+}
+
+int WriteFidoText(struct FidoText *fidoText, struct TagItem *tags) {
+  return LIBWriteFidoText(fidoText, tags, &g_NiKomBase);
+}
+
+int WriteFidoTextTags(struct FidoText *fidoText, unsigned long tag1Type, ...) {
+  struct TagItem tags[32];
+  va_list ap;
+  va_start(ap, tag1Type);
+  collectTags(tags, 32, tag1Type, ap);
+  va_end(ap);
+  return LIBWriteFidoText(fidoText, tags, &g_NiKomBase);
+}
+
+void ReScanFidoConf(struct Mote *conf, int motnr) {
+  LIBReScanFidoConf(conf, motnr, &g_NiKomBase);
+}
+
+void UpdateFidoConf(struct Mote *conf) {
+  LIBUpdateFidoConf(conf, &g_NiKomBase);
+}
+
+void UpdateAllFidoConf(void) {
+  LIBUpdateAllFidoConf(&g_NiKomBase);
+}
+
+void ReScanAllFidoConf(void) {
+  LIBReScanAllFidoConf(&g_NiKomBase);
+}
+
+int FidoInitComments(int confId) {
+  return LIBFidoInitComments(confId, &g_NiKomBase);
 }
 
 void LogEventWithServermem(struct System *sm, enum LogFiles logFile,

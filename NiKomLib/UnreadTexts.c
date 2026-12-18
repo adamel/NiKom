@@ -1,4 +1,6 @@
 #include "NiKomStr.h"
+#include "NiKomEndian.h"
+#include "NiKomSerialize.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
 
@@ -332,11 +334,11 @@ int __saveds AASM LIBReadUnreadTexts(
     ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
     return 0;
   }
-  readRes = Read(file, unreadTexts, sizeof(struct UnreadTexts));
+  readRes = NiKomReadUnreadTexts(file, unreadTexts);
   Close(file);
   ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
 
-  return readRes == sizeof(struct UnreadTexts);
+  return readRes == NIKOM_DISK_UNREADTEXTS_SIZE;
 }
 
 /****** nikom.library/WriteUnreadTexts ********************************
@@ -377,10 +379,10 @@ int __saveds AASM LIBWriteUnreadTexts(
     ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
     return 0;
   }
-  writeRes = Write(file, unreadTexts, sizeof(struct UnreadTexts));
+  writeRes = NiKomWriteUnreadTexts(file, unreadTexts);
   Close(file);
   ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_UNREAD]);
-  return writeRes == sizeof(struct UnreadTexts);
+  return writeRes == NIKOM_DISK_UNREADTEXTS_SIZE;
 }
 
 void shiftBitmap(struct UnreadTexts *unreadTexts, int textNumberToAccomodate) {
@@ -430,10 +432,25 @@ int maybeConvertUnreadTextsData(int userId, struct UnreadTexts *unreadTexts,
     NiKomBase->Servermem->legacyConversionData.lowTextWhenBitmap0ConversionStarted;
 
   memset(unreadTexts->lowestPossibleUnreadText, 0, MAXMOTE * sizeof(long));
+#ifdef NIKOM_AMIGA
   while((readRes = Read(file,&cat,sizeof(struct ConfAndText)))
         == sizeof(struct ConfAndText)) {
-    unreadTexts->lowestPossibleUnreadText[cat.conf] = cat.text;
+    if(cat.conf >= 0 && cat.conf < MAXMOTE) {
+      unreadTexts->lowestPossibleUnreadText[cat.conf] = cat.text;
+    }
   }
+#else
+  {
+    uint8_t catBuf[8];
+    while((readRes = Read(file, catBuf, 8)) == 8) {
+      cat.conf = (long)(int32_t)NiKomGetBE32(catBuf);
+      cat.text = (long)(int32_t)NiKomGetBE32(catBuf + 4);
+      if(cat.conf >= 0 && cat.conf < MAXMOTE) {
+        unreadTexts->lowestPossibleUnreadText[cat.conf] = cat.text;
+      }
+    }
+  }
+#endif
   Close(file);
 
   writeSuccess = WriteUnreadTexts(unreadTexts, userId);

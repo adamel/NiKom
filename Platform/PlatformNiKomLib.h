@@ -79,6 +79,7 @@ void UpdateFidoConf(struct Mote *conf);
 void UpdateAllFidoConf(void);
 void ReScanAllFidoConf(void);
 int FidoInitComments(int confId);
+int ReNumberConf(struct Mote *conf, int confId, int newLowest);
 char *GetBuildTime(void);
 
 #endif /* !NIKOM_AMIGA */

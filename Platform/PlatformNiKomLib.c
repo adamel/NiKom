@@ -3,7 +3,6 @@
 #ifndef NIKOM_AMIGA
 
 #include <stdarg.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "Logging.h"
@@ -259,6 +258,10 @@ void ReScanAllFidoConf(void) {
 
 int FidoInitComments(int confId) {
   return LIBFidoInitComments(confId, &g_NiKomBase);
+}
+
+int ReNumberConf(struct Mote *conf, int confId, int newLowest) {
+  return LIBReNumberConf(conf, confId, newLowest, &g_NiKomBase);
 }
 
 void LogEventWithServermem(struct System *sm, enum LogFiles logFile,

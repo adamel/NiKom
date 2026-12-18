@@ -13,6 +13,12 @@
 
 #include "PlatformIPC.h"
 
+static PlatformCLICommandHandler g_fidoHandler = NULL;
+
+void PlatformCLISetFidoHandler(PlatformCLICommandHandler handler) {
+  g_fidoHandler = handler;
+}
+
 void PlatformCLIDefaultSocketPath(char *buf, size_t bufSize) {
   const char *env = getenv("NIKOM_SOCKET");
   if (env != NULL && env[0] != '\0') {
@@ -131,6 +137,8 @@ void PlatformCLIHandleClient(int listenFd, struct System *servermem,
       *outShutdown = 1;
     }
     strcpy(resp, "OK\n");
+  } else if (g_fidoHandler != NULL && g_fidoHandler(line, resp, sizeof(resp))) {
+    /* Handled by registered Fido CLI callback. */
   } else {
     strcpy(resp, "ERR unknown command\n");
   }

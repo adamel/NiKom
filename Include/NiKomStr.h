@@ -298,7 +298,7 @@ struct HeaderExtension {
 // The top 8 bits of each reaction is what type of reaction it is.
 // The low 24 bits is the user id.
 struct HeaderExtension_Reaction {
-  long reactions[16];
+  int32_t reactions[16];
 };
 
 struct Mote {

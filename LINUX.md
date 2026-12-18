@@ -100,6 +100,8 @@ or `$NIKOM_TMP/nikomd.sock`):
   (`nikom-rx` / `RUNREXX`), and `NIKOM` server REXX functions via embedded
   Regina REXX (`libregina`)
 - `runfifo` / `runrawfifo` (`ExecFifo`) interactive shell/doors via POSIX PTY
+- ZMODEM file transfers (`sendbinfile` / `recbinfile`) via `lrzsz` (`sz` / `rz`)
+  over Telnet 8-bit binary mode
 
 **Deferred:**
-- XPR file transfers and offline QWK/grab (Phase 6)
+- File-area `download`/`upload` UI and offline QWK/grab (Phase 6)

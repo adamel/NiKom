@@ -85,6 +85,7 @@ void UnLock(BPTR lock);
 int32_t Examine(BPTR lock, struct FileInfoBlock *fib);
 int32_t ExNext(BPTR lock, struct FileInfoBlock *fib);
 int32_t AddPart(char *dirname, const char *filename, uint32_t size);
+char *FilePart(const char *path);
 int32_t MakeLink(const char *name, intptr_t dest, int32_t soft);
 int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
 int32_t MatchPatternNoCase(const char *pat, const char *str);

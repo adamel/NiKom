@@ -786,4 +786,18 @@ int32_t IoErr(void) {
   return g_lastIoErr;
 }
 
+char *FilePart(const char *path) {
+  const char *p, *last;
+  if(path == NULL) {
+    return NULL;
+  }
+  last = path;
+  for(p = path; *p != '\0'; p++) {
+    if(*p == '/' || *p == ':') {
+      last = p + 1;
+    }
+  }
+  return (char *)last;
+}
+
 #endif /* !NIKOM_AMIGA */

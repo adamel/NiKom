@@ -81,7 +81,7 @@ enum nikom_chrs {
   CHRS_SIS7    =  4,
   CHRS_CP866   =  5,
   CHRS_MAC     =  8,
-  CHRS_UTF8    = 32,
+  CHRS_UTF8    = 32
 };
 
 /* Vilka lägen en nod kan befinna sig i */

@@ -1,5 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include "NiKomCompat.h"
+#ifndef NIKOM_AMIGA
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <limits.h>
 #include "StringUtils.h"

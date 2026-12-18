@@ -26,10 +26,6 @@ void ExecFifo(char *command, int cooked) {
 /* NiKTransfer.c (Phase 6) */
 int download(void) { return 0; }
 int upload(void) { return 0; }
-int valnamn(char *namn, int area, char *textbuf) {
-  (void)namn; (void)area; (void)textbuf;
-  return 0;
-}
 int recbinfile(char *dir) { (void)dir; return 0; }
 int sendbinfile(void) { return 0; }
 
@@ -68,5 +64,16 @@ struct FidoDomain *getfidodomain(int nr, int x) {
 }
 int fido_skriv(int komm, int x) { (void)komm; (void)x; return 0; }
 void fidolistaarende(struct Mote *motpek, int x) { (void)motpek; (void)x; }
+
+/* NiKomLib Fido/version stubs (not yet in static libnikom.a) */
+char *GetBuildTime(void) { return __DATE__ " " __TIME__; }
+void ReScanFidoConf(struct Mote *m, int x) { (void)m; (void)x; }
+struct FidoText *ReadFidoTextTags(char *name, unsigned long tag1, ...) {
+  (void)name; (void)tag1; return NULL;
+}
+void FreeFidoText(struct FidoText *ft) { (void)ft; }
+int WriteFidoTextTags(struct FidoText *ft, unsigned long tag1, ...) {
+  (void)ft; (void)tag1; return 0;
+}
 
 #endif /* !NIKOM_AMIGA */

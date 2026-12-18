@@ -1,7 +1,16 @@
 #include <stdio.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <exec/memory.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <string.h>
 #include "NiKomStr.h"
 #include "NiKomFuncs.h"
@@ -29,6 +38,7 @@ void Cmd_ShowInfo(void) {
     sendfile(CreateLocalizedInfoFilePath("Info.txt", fileName));
     return;
   }
+#ifdef NIKOM_AMIGA
   if((anchor = AllocMem(sizeof(struct AnchorPath), MEMF_CLEAR))) {
     sprintf(pattern,"%s#?.txt", argument);
     if(MatchFirst(CreateLocalizedInfoFilePath(pattern, fileName), anchor)) {
@@ -42,6 +52,19 @@ void Cmd_ShowInfo(void) {
     LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %d bytes.", sizeof(struct AnchorPath));
     DisplayInternalError();
   }
+#else
+  (void)anchor;
+  sprintf(pattern, "%s.txt", argument);
+  {
+    BPTR lock = Lock(CreateLocalizedInfoFilePath(pattern, fileName), ACCESS_READ);
+    if(!lock) {
+      SendString("\r\n\n%s\r\n", CATSTR(MSG_INFO_NO_SUCH_FILE));
+      return;
+    }
+    UnLock(lock);
+    sendfile(fileName);
+  }
+#endif
 }
 
 void Cmd_Say(void) {

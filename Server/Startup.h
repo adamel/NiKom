@@ -6,6 +6,8 @@ extern int xpos, ypos;
 extern struct System *Servermem;
 extern struct Window *NiKWindow;
 extern struct MsgPort *NiKPort, *permitport, *rexxport, *nodereplyport, *startupPort;
+struct IntuitionBase;
+struct RsxLib;
 extern struct IntuitionBase *IntuitionBase;
 extern struct RsxLib *RexxSysBase;
 extern struct Library *UtilityBase;

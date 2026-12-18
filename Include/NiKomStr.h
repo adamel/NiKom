@@ -25,7 +25,7 @@ struct Message {
 };
 
 struct SignalSemaphore {
-  int placeholder;
+  void *rwlock;
 };
 #endif /* NIKOM_AMIGA */
 

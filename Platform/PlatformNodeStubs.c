@@ -2,33 +2,13 @@
 
 #ifndef NIKOM_AMIGA
 
-#include <stdio.h>
-#include "NiKomStr.h"
-#include "Stack.h"
-#include "Fifo.h"
+#include "NiKomLib.h"
 
 /*
- * Stubs for deferred Phase 6 (XPR, offline grab) node functions
- * on non-Amiga builds.
+ * Minimal stubs for non-Amiga node builds.
  */
 
-/* NiKTransfer.c */
-int download(void) { return 0; }
-int upload(void) { return 0; }
-
-/* NiKOffline.c */
-int grabtext(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }
-int grabfidotext(int text, struct Mote *m, FILE *fp) {
-  (void)text; (void)m; (void)fp; return 0;
-}
-int grabbrev(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }
-int grabkom(FILE *fp) { (void)fp; return 0; }
-void grab(void) {}
-
-/* NiKUUCico.c */
-void douucico(void) {}
-
-/* NiKomLib version stub (not yet in static libnikom.a) */
+/* NiKomLib version stub */
 char *GetBuildTime(void) { return __DATE__ " " __TIME__; }
 
 #endif /* !NIKOM_AMIGA */

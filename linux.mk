@@ -93,15 +93,29 @@ NODES_SRCS = \
 	Nodes/Cmd_KOM.c \
 	Nodes/Cmd_Users.c \
 	Nodes/Cmd_Conf.c \
-	Nodes/Cmd_Misc.c
+	Nodes/Cmd_Misc.c \
+	Nodes/NiKEditor.c \
+	Nodes/NiKFuncs.c \
+	Nodes/NiKFuncs2.c \
+	Nodes/NiKFuncs3.c \
+	Nodes/NiKFuncs4.c \
+	Nodes/NiKFuncs5.c \
+	Nodes/NiKFiles.c \
+	Nodes/NiKVersion.c
 NODES_OBJS = $(patsubst Nodes/%.c,$(NODES_OBJDIR)/%.o,$(NODES_SRCS)) \
 	$(NODES_OBJDIR)/PlatformIO.o \
 	$(NODES_OBJDIR)/PlatformNodeStubs.o
 NODES_LIB = $(NODES_OBJDIR)/libnikomnodes.a
 
-.PHONY: all platform util nikomlib nodes clean
+EMBED_OBJDIR = Server/build-linux/embedded
+EMBED_SERVER_OBJS = $(patsubst Server/%.c,$(EMBED_OBJDIR)/%.o,$(SERVER_SRCS))
+NIKOMD_BIN = nikomd
 
-all: platform util nikomlib nodes
+.PHONY: all platform util nikomlib nodes daemon clean
+
+all: platform util nikomlib nodes $(NIKOMD_BIN)
+
+daemon: $(NIKOMD_BIN)
 
 platform: $(PLATFORM_LIB)
 
@@ -158,6 +172,19 @@ $(NODES_OBJDIR)/PlatformIO.o: Platform/PlatformIO.c | $(NODES_OBJDIR)
 $(NODES_OBJDIR)/PlatformNodeStubs.o: Platform/PlatformNodeStubs.c | $(NODES_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
+$(EMBED_OBJDIR):
+	$(MKDIR_P) $(EMBED_OBJDIR)
+
+$(EMBED_OBJDIR)/%.o: Server/%.c | $(EMBED_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) -DNIKOM_DAEMON_EMBEDDED -IServer -c $< -o $@
+
+
+$(EMBED_OBJDIR)/nikomd.o: Platform/nikomd.c | $(EMBED_OBJDIR)
+	$(CC) $(NODES_CFLAGS) -c $< -o $@
+
+$(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
+	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) -Wl,--start-group $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) -Wl,--end-group -lm -o $@
+
 clean:
-	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB)
+	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB) $(NIKOMD_BIN)
 	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR)

@@ -73,6 +73,17 @@ int stcgfn(char *node, const char *name);
 # ifndef FALSE
 #  define FALSE 0
 # endif
+typedef int8_t BYTE;
+typedef uint8_t UBYTE;
+typedef int16_t WORD;
+typedef uint16_t UWORD;
+typedef int32_t LONG;
+typedef uint32_t ULONG;
+typedef char *STRPTR;
+typedef void *APTR;
+typedef int16_t BOOL;
+typedef int16_t SHORT;
+typedef uint16_t USHORT;
 # define AASM
 # define __a0
 # define __a1

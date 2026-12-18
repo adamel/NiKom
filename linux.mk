@@ -144,13 +144,16 @@ CRYPT_BIN = $(CRYPT_OBJDIR)/CryptPasswords
 FIDO_OBJDIR = Tools/NiKomFido/build-linux
 FIDO_BIN = $(FIDO_OBJDIR)/NiKomFido
 
+RX_OBJDIR = Tools/NiKomRx/build-linux
+RX_BIN = $(RX_OBJDIR)/nikom-rx
+
 .PHONY: all platform util nikomlib nodes daemon tools clean
 
 all: platform util nikomlib nodes $(NIKOMD_BIN) tools
 
 daemon: $(NIKOMD_BIN)
 
-tools: $(INIT_BIN) $(SETNODE_BIN) $(CRYPT_BIN) $(FIDO_BIN)
+tools: $(INIT_BIN) $(SETNODE_BIN) $(CRYPT_BIN) $(FIDO_BIN) $(RX_BIN)
 
 platform: $(PLATFORM_LIB)
 
@@ -245,6 +248,12 @@ $(FIDO_OBJDIR):
 $(FIDO_BIN): Tools/NiKomFido/NiKomFido.c $(PLATFORM_LIB) | $(FIDO_OBJDIR)
 	$(CC) $(UTIL_CFLAGS) Tools/NiKomFido/NiKomFido.c $(PLATFORM_LIB) -o $@
 
+$(RX_OBJDIR):
+	$(MKDIR_P) $(RX_OBJDIR)
+
+$(RX_BIN): Tools/NiKomRx/nikom-rx.c $(PLATFORM_LIB) | $(RX_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) Tools/NiKomRx/nikom-rx.c $(PLATFORM_LIB) -o $@
+
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB) $(NIKOMD_BIN)
-	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR) $(INIT_OBJDIR) $(SETNODE_OBJDIR) $(CRYPT_OBJDIR) $(FIDO_OBJDIR)
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR) $(INIT_OBJDIR) $(SETNODE_OBJDIR) $(CRYPT_OBJDIR) $(FIDO_OBJDIR) $(RX_OBJDIR)

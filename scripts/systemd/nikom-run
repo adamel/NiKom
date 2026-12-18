@@ -6,6 +6,7 @@
 #   nikom-run test1 NiKomFido UpdateFido
 #   nikom-run test1 SetNodeState 0 LOGOUT
 #   nikom-run test1 CryptPasswords -s mypass
+#   nikom-run test1 rx countusers
 
 set -eu
 
@@ -28,4 +29,8 @@ if [ -r "/etc/nikomd/$INSTANCE.conf" ]; then
 fi
 
 export NIKOM_ROOT NIKOM_SOCKET NIKOM_TMP TZ
+if [ "$1" = "rx" ] || [ "$1" = "RUNREXX" ]; then
+  shift
+  exec nikom-rx "$@"
+fi
 exec "$@"

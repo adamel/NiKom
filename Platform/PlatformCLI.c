@@ -12,9 +12,14 @@
 #include "PlatformIPC.h"
 
 static PlatformCLICommandHandler g_fidoHandler = NULL;
+static PlatformCLIStreamHandler g_rexxHandler = NULL;
 
 void PlatformCLISetFidoHandler(PlatformCLICommandHandler handler) {
   g_fidoHandler = handler;
+}
+
+void PlatformCLISetRexxHandler(PlatformCLIStreamHandler handler) {
+  g_rexxHandler = handler;
 }
 
 void PlatformCLIDefaultSocketPath(char *buf, size_t bufSize) {
@@ -74,7 +79,7 @@ void PlatformCLICloseListener(int fd, const char *sockPath) {
 void PlatformCLIHandleClient(int listenFd, struct System *servermem,
                              int *outShutdown) {
   int cfd;
-  char line[256];
+  char line[1024];
   char resp[256];
   ssize_t n;
   size_t len = 0;
@@ -132,6 +137,9 @@ void PlatformCLIHandleClient(int listenFd, struct System *servermem,
       *outShutdown = 1;
     }
     strcpy(resp, "OK\n");
+  } else if (g_rexxHandler != NULL && strncmp(line, "RUNREXX ", 8) == 0 &&
+             g_rexxHandler(line, cfd)) {
+    return;
   } else if (g_fidoHandler != NULL && g_fidoHandler(line, resp, sizeof(resp))) {
     /* Handled by registered Fido CLI callback. */
   } else {
@@ -146,7 +154,7 @@ int PlatformCLISendCommand(const char *sockPath, const char *cmd,
                            char *respBuf, size_t respSize) {
   int fd;
   struct sockaddr_un addr;
-  char req[256];
+  char req[1024];
   size_t rlen, off = 0;
   ssize_t n;
 

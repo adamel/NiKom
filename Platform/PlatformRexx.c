@@ -17,6 +17,7 @@
 #define INCL_RXSUBCOM
 #define INCL_RXFUNC
 #define INCL_RXSHV
+#define INCL_RXSYSEXIT
 #include <rexxsaa.h>
 #endif
 
@@ -65,6 +66,15 @@ int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc)
   return -1;
 }
 
+int PlatformRexxRunScriptCLI(const char *amigaPath, const char *argStr,
+                             int *outRc, int ioFd) {
+  (void)amigaPath;
+  (void)argStr;
+  (void)ioFd;
+  if (outRc != NULL) *outRc = 20;
+  return -1;
+}
+
 #else /* NIKOM_HAVE_REGINA */
 
 #define MAX_REXX_FILES 64
@@ -80,6 +90,8 @@ struct RexxFileSlot {
 
 static REXX_TLS struct RexxFileSlot g_rexxFiles[MAX_REXX_FILES];
 static REXX_TLS int g_rexxDepth = 0;
+static REXX_TLS int g_rexxCliMode = 0;
+static REXX_TLS int g_rexxCliFd = -1;
 
 static pthread_mutex_t g_hostRexxMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_rexxInitMutex = PTHREAD_MUTEX_INITIALIZER;
@@ -778,11 +790,79 @@ static void setRexxResultVar(const char *value) {
   RexxVariablePool(&shv);
 }
 
+static void writeAllCli(int fd, const char *data, size_t len) {
+  size_t off = 0;
+  while (off < len) {
+    ssize_t n = write(fd, data + off, len - off);
+    if (n <= 0) {
+      if (n < 0 && errno == EINTR) continue;
+      break;
+    }
+    off += (size_t)n;
+  }
+}
+
+static ssize_t readLineCli(int fd, char *buf, size_t bufSize) {
+  size_t len = 0;
+  while (len + 1 < bufSize) {
+    char c;
+    ssize_t n = read(fd, &c, 1);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (n == 0) {
+      break;
+    }
+    if (c == '\n') {
+      break;
+    }
+    if (c != '\r') {
+      buf[len++] = c;
+    }
+  }
+  buf[len] = '\0';
+  return (ssize_t)len;
+}
+
+static LONG APIENTRY rexxSioExit(LONG exitNum, LONG subfunc, PEXIT parmBlock) {
+  if (exitNum == RXSIO && g_rexxCliMode && g_rexxCliFd >= 0) {
+    if (subfunc == RXSIOSAY) {
+      RXSIOSAY_PARM *p = (RXSIOSAY_PARM *)parmBlock;
+      writeAllCli(g_rexxCliFd, "O:", 2);
+      if (p != NULL && p->rxsio_string.strptr != NULL && p->rxsio_string.strlength > 0) {
+        writeAllCli(g_rexxCliFd, p->rxsio_string.strptr, (size_t)p->rxsio_string.strlength);
+      }
+      writeAllCli(g_rexxCliFd, "\n", 1);
+      return RXEXIT_HANDLED;
+    }
+    if (subfunc == RXSIOTRD) {
+      RXSIOTRD_PARM *p = (RXSIOTRD_PARM *)parmBlock;
+      char inBuf[1024];
+      ssize_t n;
+      writeAllCli(g_rexxCliFd, "I:\n", 3);
+      n = readLineCli(g_rexxCliFd, inBuf, sizeof(inBuf));
+      if (p != NULL) {
+        if (n < 0) n = 0;
+        setRxString(&p->rxsiotrd_retc, inBuf, (size_t)n);
+      }
+      return RXEXIT_HANDLED;
+    }
+  }
+  return RXEXIT_NOT_HANDLED;
+}
+
 static APIRET APIENTRY nikomNodeSubcom(PRXSTRING command, PUSHORT flags,
                                        PRXSTRING retstr) {
   char *cmdBuf;
   struct RexxMsg mess;
   char rcBuf[32];
+
+  if (g_rexxCliMode) {
+    *flags = RXSUBCOM_ERROR;
+    setRxCStr(retstr, "10");
+    return RXSUBCOM_OK;
+  }
 
   cmdBuf = dupRxString(command);
   if (cmdBuf == NULL) {
@@ -839,6 +919,47 @@ static int removePathRecursive(const char *path) {
     return rmdir(path);
   }
   return unlink(path);
+}
+
+static int copyFilePath(const char *src, const char *dst) {
+  struct stat st;
+  char dstPath[1024];
+  const char *target = dst;
+  FILE *in, *out;
+  char buf[4096];
+  size_t n;
+
+  if (stat(dst, &st) == 0 && S_ISDIR(st.st_mode)) {
+    const char *base = strrchr(src, '/');
+    base = (base != NULL) ? base + 1 : src;
+    if (snprintf(dstPath, sizeof(dstPath), "%s/%s", dst, base) >= (int)sizeof(dstPath)) {
+      return -1;
+    }
+    target = dstPath;
+  }
+  in = fopen(src, "rb");
+  if (in == NULL) {
+    return -1;
+  }
+  out = fopen(target, "wb");
+  if (out == NULL) {
+    fclose(in);
+    return -1;
+  }
+  while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+    if (fwrite(buf, 1, n, out) != n) {
+      fclose(in);
+      fclose(out);
+      unlink(target);
+      return -1;
+    }
+  }
+  fclose(in);
+  if (fclose(out) != 0) {
+    unlink(target);
+    return -1;
+  }
+  return 0;
 }
 
 static int moveFilePath(const char *src, const char *dst) {
@@ -1104,6 +1225,14 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
         rc = 10;
       }
     }
+  } else if (strcasecmp(args[0], "copy") == 0) {
+    char srcRes[1024], dstRes[1024];
+    if (argCount < 3 ||
+        !NiKomResolvePath(args[1], srcRes, sizeof(srcRes)) ||
+        !NiKomResolvePath(args[2], dstRes, sizeof(dstRes)) ||
+        copyFilePath(srcRes, dstRes) != 0) {
+      rc = 10;
+    }
   } else if (strcasecmp(args[0], "rename") == 0 ||
              strcasecmp(args[0], "move") == 0) {
     char srcRes[1024], dstRes[1024];
@@ -1353,6 +1482,7 @@ int PlatformRexxInit(void) {
 
   RexxRegisterSubcomExe("NIKOMNODE", nikomNodeSubcom, NULL);
   RexxRegisterSubcomExe("NIK_CMD", nikomCommandSubcom, NULL);
+  RexxRegisterExitExe("NIKOMSIO", rexxSioExit, NULL);
 
   RexxRegisterFunctionExe("OPEN", rexxBifOpen);
   RexxRegisterFunctionExe("CLOSE", rexxBifClose);
@@ -1388,10 +1518,56 @@ void PlatformRexxThreadCleanup(void) {
   }
 }
 
-int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc) {
-  char resolved[1024];
-  char withExt[1032];
-  const char *scriptPath = resolved;
+static FILE *tryOpenRexxPath(const char *path, char *resolvedOut, size_t resolvedSize) {
+  FILE *fp = fopen(path, "rb");
+  if (fp != NULL) {
+    size_t n = strlen(path);
+    if (n >= resolvedSize) n = resolvedSize - 1;
+    memcpy(resolvedOut, path, n);
+    resolvedOut[n] = '\0';
+  }
+  return fp;
+}
+
+static FILE *openRexxScriptFile(const char *amigaPath, int cliMode,
+                                char *resolvedOut, size_t resolvedSize) {
+  char base[1024];
+  char cand[1100];
+  FILE *fp;
+
+  if (!NiKomResolvePath(amigaPath, base, sizeof(base))) {
+    return NULL;
+  }
+  if ((fp = tryOpenRexxPath(base, resolvedOut, resolvedSize)) != NULL) {
+    return fp;
+  }
+  if (snprintf(cand, sizeof(cand), "%s%s", base, cliMode ? ".rexx" : ".nik") < (int)sizeof(cand) &&
+      (fp = tryOpenRexxPath(cand, resolvedOut, resolvedSize)) != NULL) {
+    return fp;
+  }
+  if (snprintf(cand, sizeof(cand), "%s%s", base, cliMode ? ".nik" : ".rexx") < (int)sizeof(cand) &&
+      (fp = tryOpenRexxPath(cand, resolvedOut, resolvedSize)) != NULL) {
+    return fp;
+  }
+  if (cliMode && strchr(amigaPath, '/') == NULL && strchr(amigaPath, ':') == NULL) {
+    char toolPath[1024];
+    if (snprintf(toolPath, sizeof(toolPath), "NiKom:RexxTools/%s", amigaPath) < (int)sizeof(toolPath) &&
+        NiKomResolvePath(toolPath, base, sizeof(base))) {
+      if ((fp = tryOpenRexxPath(base, resolvedOut, resolvedSize)) != NULL) {
+        return fp;
+      }
+      if (snprintf(cand, sizeof(cand), "%s.rexx", base) < (int)sizeof(cand) &&
+          (fp = tryOpenRexxPath(cand, resolvedOut, resolvedSize)) != NULL) {
+        return fp;
+      }
+    }
+  }
+  return NULL;
+}
+
+static int runRexxScriptInternal(const char *amigaPath, const char *argStr,
+                                 int *outRc, int cliMode, int cliFd) {
+  char scriptPath[1024];
   FILE *fp;
   long fsize;
   char *rawBuf;
@@ -1400,29 +1576,16 @@ int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc)
   RXSTRING instore[2];
   RXSTRING arg;
   RXSTRING retVal;
+  RXSYSEXIT exits[2];
+  PRXSYSEXIT exitList = NULL;
   SHORT rc = 0;
   LONG startRes;
+  int prevCliMode, prevCliFd;
 
   if (!g_rexxInitialized) {
     PlatformRexxInit();
   }
-  if (!NiKomResolvePath(amigaPath, resolved, sizeof(resolved))) {
-    if (outRc != NULL) *outRc = 20;
-    return -1;
-  }
-
-  fp = fopen(resolved, "rb");
-  if (fp == NULL) {
-    size_t rlen = strlen(resolved);
-    if (rlen < 4 || strcasecmp(&resolved[rlen - 4], ".nik") != 0) {
-      if (snprintf(withExt, sizeof(withExt), "%s.nik", resolved) < (int)sizeof(withExt)) {
-        fp = fopen(withExt, "rb");
-        if (fp != NULL) {
-          scriptPath = withExt;
-        }
-      }
-    }
-  }
+  fp = openRexxScriptFile(amigaPath, cliMode, scriptPath, sizeof(scriptPath));
   if (fp == NULL) {
     if (outRc != NULL) *outRc = 20;
     return -1;
@@ -1462,11 +1625,27 @@ int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc)
   }
   MAKERXSTRING(retVal, NULL, 0);
 
+  prevCliMode = g_rexxCliMode;
+  prevCliFd = g_rexxCliFd;
+  g_rexxCliMode = cliMode;
+  g_rexxCliFd = cliFd;
+  if (cliMode) {
+    exits[0].sysexit_name = "NIKOMSIO";
+    exits[0].sysexit_code = RXSIO;
+    exits[1].sysexit_name = NULL;
+    exits[1].sysexit_code = RXENDLST;
+    exitList = exits;
+  }
+
   g_rexxDepth++;
-  startRes = RexxStart(1, &arg, scriptPath, instore, "NIKOMNODE",
-                       RXCOMMAND, NULL, &rc, &retVal);
+  startRes = RexxStart(1, &arg, scriptPath, instore,
+                       cliMode ? "NIK_CMD" : "NIKOMNODE",
+                       RXCOMMAND, exitList, &rc, &retVal);
   closeRexxFilesAtDepth(g_rexxDepth);
   g_rexxDepth--;
+
+  g_rexxCliMode = prevCliMode;
+  g_rexxCliFd = prevCliFd;
 
   pthread_mutex_lock(&g_rexxInitMutex);
   restoreHostSignalsLocked();
@@ -1484,6 +1663,15 @@ int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc)
     *outRc = (int)rc;
   }
   return (int)startRes;
+}
+
+int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc) {
+  return runRexxScriptInternal(amigaPath, argStr, outRc, 0, -1);
+}
+
+int PlatformRexxRunScriptCLI(const char *amigaPath, const char *argStr,
+                             int *outRc, int ioFd) {
+  return runRexxScriptInternal(amigaPath, argStr, outRc, 1, ioFd);
 }
 
 #endif /* NIKOM_HAVE_REGINA */

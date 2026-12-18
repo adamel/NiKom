@@ -26,8 +26,8 @@
 #define TELNET_OPT_SGA  3
 
 extern struct System *Servermem;
-extern int inloggad;
-extern int g_userDataSlot;
+extern NIKOM_TLS int inloggad;
+extern NIKOM_TLS int g_userDataSlot;
 
 static NIKOM_TLS int g_clientFd = -1;
 static NIKOM_TLS int g_isTelnet = 0;
@@ -204,7 +204,7 @@ int OpenIO(struct Window *win) {
   if (g_clientFd >= 0 && g_isTelnet) {
     writeAll(telnetInit, sizeof(telnetInit));
   }
-  return 0;
+  return 1;
 }
 
 void CloseIO(void) {
@@ -313,10 +313,6 @@ int puttekn(char *str, int size) {
     writeBytesConverted(str, len);
   }
   return g_immediateLogout ? TRUE : FALSE;
-}
-
-int conputtekn(char *pekare, int size) {
-  return puttekn(pekare, size);
 }
 
 int serputtekn(char *pekare, int size) {

@@ -166,9 +166,9 @@ int main(void) {
             while(Servermem->nodeInfo[++nodeId].nodeType);
             Servermem->nodeInfo[nodeId].nodeType = MyNiKMess->data;
             MyNiKMess->nod = nodeId;
-            MyNiKMess->data = (long)Servermem;
+            MyNiKMess->data = (intptr_t)Servermem;
           } else {
-            MyNiKMess->data = NULL;
+            MyNiKMess->data = 0;
           }
           sprintf(windowTitle, "NiKom %s,  %d noder aktiva", NiKomReleaseStr, nodeCount);
           SetWindowTitles(NiKWindow, windowTitle, (UBYTE *)-1L);
@@ -199,7 +199,7 @@ int main(void) {
           writeinfo();
           break;
         case GETADRESS :
-          MyNiKMess->data = (long)Servermem;
+          MyNiKMess->data = (intptr_t)Servermem;
           break;
         case NIKMESS_SETNODESTATE :
           setnodestate(MyNiKMess);

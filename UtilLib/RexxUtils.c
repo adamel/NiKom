@@ -1,5 +1,10 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <rexx/storage.h>
 #include <proto/rexxsyslib.h>
+#else
+#include "PlatformRexx.h"
+#endif
 #include <string.h>
 
 #include "RexxUtils.h"

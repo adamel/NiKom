@@ -8,13 +8,9 @@
 #include "Fifo.h"
 
 /*
- * Stubs for deferred Phase 5 (ARexx) and Phase 6 (XPR, FIFO, offline
- * grab, FidoNet) node functions on non-Amiga builds.
+ * Stubs for deferred Phase 6 (XPR, FIFO, offline grab) node functions
+ * on non-Amiga builds.
  */
-
-/* NiKRexx.c (Phase 5) */
-void sendrexx(int komnr) { (void)komnr; }
-void sendautorexx(int komnr) { (void)komnr; }
 
 /* Fifo.c (Phase 6) */
 void ExecFifo(char *command, int cooked) {
@@ -23,6 +19,7 @@ void ExecFifo(char *command, int cooked) {
 }
 
 /* NiKTransfer.c (Phase 6) */
+NIKOM_TLS struct MinList tf_list;
 int download(void) { return 0; }
 int upload(void) { return 0; }
 int recbinfile(char *dir) { (void)dir; return 0; }

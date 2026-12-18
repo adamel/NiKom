@@ -1,4 +1,4 @@
-FLAGS = NMINC STRMERGE IDIR=//NiKomLib
+FLAGS = NMINC STRMERGE IDIR=//Include IDIR=//NiKomLib
 OBJS = CryptPasswords.o FCrypt.o
 
 all: CryptPasswords

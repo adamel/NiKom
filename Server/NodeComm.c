@@ -11,6 +11,8 @@
 #include "ServerFuncs.h"
 #ifdef NIKOM_AMIGA
 #include "ExecUtils.h"
+#else
+#include "PlatformIPC.h"
 #endif
 
 extern struct MsgPort *nodereplyport;
@@ -32,7 +34,10 @@ void setnodestate(struct NiKMess *mess) {
 
 long sendnodemess(short command, long node, long data, long extdata1, long extdata2) {
 #ifndef NIKOM_AMIGA
-  (void)command; (void)node; (void)data; (void)extdata1; (void)extdata2;
+  (void)extdata1; (void)extdata2;
+  if(command == NIKMESS_SETNODESTATE) {
+    return PlatformIPCSetNodeState((int)node, (int)data);
+  }
   return 0;
 #else
   struct NiKMess *mess;

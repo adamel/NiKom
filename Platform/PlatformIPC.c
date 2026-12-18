@@ -4,9 +4,11 @@
 
 #include <pthread.h>
 #include <stdlib.h>
+#include "NiKomLib.h"
 
 struct PlatformIPCEntry {
   struct NiKMess *msg;
+  int inProgress;
   int replied;
   pthread_cond_t doneCond;
   struct PlatformIPCEntry *next;
@@ -14,7 +16,18 @@ struct PlatformIPCEntry {
 
 static pthread_mutex_t g_queueMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_queueCond = PTHREAD_COND_INITIALIZER;
-static pthread_mutex_t g_forbidMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t g_forbidOnce = PTHREAD_ONCE_INIT;
+static pthread_mutex_t g_forbidMutex;
+
+static void initForbidMutex(void) {
+  pthread_mutexattr_t attr;
+  pthread_mutexattr_init(&attr);
+  pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&g_forbidMutex, &attr);
+  pthread_mutexattr_destroy(&attr);
+}
+static pthread_mutex_t g_nodesMutex = PTHREAD_MUTEX_INITIALIZER;
+static int *g_nodeStates[MAXNOD];
 
 static struct PlatformIPCEntry *g_head = NULL;
 static struct PlatformIPCEntry *g_tail = NULL;
@@ -53,6 +66,7 @@ int PlatformIPCPostAndWait(struct NiKMess *msg) {
     return 0;
   }
   entry.msg = msg;
+  entry.inProgress = 0;
   entry.replied = 0;
   entry.next = NULL;
   pthread_cond_init(&entry.doneCond, NULL);
@@ -72,8 +86,26 @@ int PlatformIPCPostAndWait(struct NiKMess *msg) {
   g_tail = &entry;
   pthread_cond_signal(&g_queueCond);
 
-  while (!entry.replied && !g_shutdown) {
+  while (!entry.replied && (!g_shutdown || entry.inProgress)) {
     pthread_cond_wait(&entry.doneCond, &g_queueMutex);
+  }
+  if (!entry.replied && !entry.inProgress) {
+    struct PlatformIPCEntry *prev = NULL, *it = g_head;
+    while (it != NULL) {
+      if (it == &entry) {
+        if (prev != NULL) {
+          prev->next = it->next;
+        } else {
+          g_head = it->next;
+        }
+        if (g_tail == it) {
+          g_tail = prev;
+        }
+        break;
+      }
+      prev = it;
+      it = it->next;
+    }
   }
   pthread_mutex_unlock(&g_queueMutex);
 
@@ -103,6 +135,7 @@ int PlatformIPCGetNext(struct NiKMess **outMsg) {
     g_tail = NULL;
   }
   entry->next = NULL;
+  entry->inProgress = 1;
   pthread_mutex_unlock(&g_queueMutex);
 
   *outMsg = entry->msg;
@@ -124,11 +157,59 @@ void PlatformIPCReply(struct NiKMess *msg) {
   pthread_mutex_unlock(&g_queueMutex);
 }
 
+void PlatformIPCRegisterNode(int nodeId, int *nodestatePtr) {
+  if (nodeId < 0 || nodeId >= MAXNOD) {
+    return;
+  }
+  pthread_mutex_lock(&g_nodesMutex);
+  g_nodeStates[nodeId] = nodestatePtr;
+  pthread_mutex_unlock(&g_nodesMutex);
+}
+
+void PlatformIPCUnregisterNode(int nodeId) {
+  if (nodeId < 0 || nodeId >= MAXNOD) {
+    return;
+  }
+  pthread_mutex_lock(&g_nodesMutex);
+  g_nodeStates[nodeId] = NULL;
+  pthread_mutex_unlock(&g_nodesMutex);
+}
+
+int PlatformIPCSetNodeState(int nodeId, int state) {
+  int ok = 0;
+  if (nodeId < 0 || nodeId >= MAXNOD) {
+    return 0;
+  }
+  pthread_mutex_lock(&g_nodesMutex);
+  if (g_nodeStates[nodeId] != NULL) {
+#if defined(__GNUC__) || defined(__clang__)
+    if (state == 0) {
+      __atomic_and_fetch(g_nodeStates[nodeId],
+                         ~(NIKSTATE_CLOSESER | NIKSTATE_NOANSWER | NIKSTATE_AUTOLOGOUT),
+                         __ATOMIC_SEQ_CST);
+    } else {
+      __atomic_or_fetch(g_nodeStates[nodeId], state, __ATOMIC_SEQ_CST);
+    }
+#else
+    if (state == 0) {
+      *g_nodeStates[nodeId] &= ~(NIKSTATE_CLOSESER | NIKSTATE_NOANSWER | NIKSTATE_AUTOLOGOUT);
+    } else {
+      *g_nodeStates[nodeId] |= state;
+    }
+#endif
+    ok = 1;
+  }
+  pthread_mutex_unlock(&g_nodesMutex);
+  return ok;
+}
+
 void NiKForbid(void) {
+  pthread_once(&g_forbidOnce, initForbidMutex);
   pthread_mutex_lock(&g_forbidMutex);
 }
 
 void NiKPermit(void) {
+  pthread_once(&g_forbidOnce, initForbidMutex);
   pthread_mutex_unlock(&g_forbidMutex);
 }
 

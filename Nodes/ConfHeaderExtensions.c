@@ -1,4 +1,6 @@
 #include "NiKomCompat.h"
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <dos/dos.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
@@ -7,6 +9,13 @@
 # include <proto/alib.h>
 #endif
 #include <proto/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdio.h>
 #include "NiKomStr.h"
 #include "NiKomSerialize.h"

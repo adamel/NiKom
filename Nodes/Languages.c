@@ -1,5 +1,12 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/locale.h>
 #include <proto/dos.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformLocale.h"
+#include "PlatformString.h"
+#endif
 
 #include "NiKomStr.h"
 #include "Nodes.h"

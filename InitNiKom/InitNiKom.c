@@ -11,6 +11,7 @@
 
 #include "NiKomCompat.h"
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 
 int deleteDir(char *dirname);
 
@@ -79,6 +80,10 @@ void createEmptyFile(char *filename) {
 
 void initSysop(void) {
   long tid;
+#ifndef NIKOM_AMIGA
+  uint8_t userBuf[NIKOM_DISK_USER_SIZE];
+  uint8_t unreadBuf[NIKOM_DISK_UNREADTEXTS_SIZE];
+#endif
 
   createDirOrDie("NiKom:Users");
   createDirOrDie("NiKom:Users/0");
@@ -87,12 +92,22 @@ void initSysop(void) {
   time(&tid);
   userData.forst_in=tid;
   userData.senast_in=tid;
+#ifdef NIKOM_AMIGA
   createFile("NiKom:Users/0/0/Data", &userData, sizeof(struct User));
+#else
+  NiKomPackUser(userBuf, &userData);
+  createFile("NiKom:Users/0/0/Data", userBuf, NIKOM_DISK_USER_SIZE);
+#endif
 
   unreadTexts.bitmapStartText = 0;
   memset(unreadTexts.bitmap, 0xff, UNREADTEXTS_BITMAPSIZE/8);
   memset(unreadTexts.lowestPossibleUnreadText, 0, MAXMOTE * sizeof(long));
+#ifdef NIKOM_AMIGA
   createFile("NiKom:Users/0/0/UnreadTexts", &unreadTexts, sizeof(struct UnreadTexts));
+#else
+  NiKomPackUnreadTexts(unreadBuf, &unreadTexts);
+  createFile("NiKom:Users/0/0/UnreadTexts", unreadBuf, NIKOM_DISK_UNREADTEXTS_SIZE);
+#endif
 
   createFile("NiKom:Users/0/0/.firstletter", "0", 1);
   createFile("NiKom:Users/0/0/.nextletter", "0", 1);
@@ -102,12 +117,12 @@ void initFiles(void) {
   initSysop();
   createDirOrDie("NiKom:DatoCfg");
   createDirOrDie("NiKom:Moten");
-  createZeroFilledFile("NiKom:DatoCfg/Sysinfo.dat", sizeof(struct SysInfo));
+  createZeroFilledFile("NiKom:DatoCfg/Sysinfo.dat", NIKOM_DISK_SYSINFO_SIZE);
   createEmptyFile("NiKom:DatoCfg/Möten.dat");
   createEmptyFile("NiKom:DatoCfg/ConferenceTexts.dat");
   createEmptyFile("NiKom:DatoCfg/Areor.dat");
   createEmptyFile("NiKom:DatoCfg/Grupper.dat");
-  createZeroFilledFile("NiKom:DatoCfg/Senaste.dat", sizeof(struct Inloggning) * MAXSENASTE);
+  createZeroFilledFile("NiKom:DatoCfg/Senaste.dat", NIKOM_DISK_INLOGGNING_SIZE * MAXSENASTE);
 }
 
 int deleteFile(char *filename) {

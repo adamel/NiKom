@@ -82,6 +82,7 @@
 
 #include <time.h>
 #include <stdlib.h>
+#include "NiKomCompat.h"
 /* I now assume that you have des.h available */
 #include "Des.h"
 
@@ -712,10 +713,14 @@ DES_LONG Eswap1;
 
 char *generateSalt(char *saltbuf, int saltLength) {
   int i, rnd;
+#ifdef NIKOM_AMIGA
   unsigned int clock[2];
 
   timer(clock);
   srand(clock[1]);
+#else
+  srand((unsigned int)(time(NULL) ^ (time_t)clock()));
+#endif
 
   for(i = 0; i < saltLength; i++) {
     rnd = rand() % 50;

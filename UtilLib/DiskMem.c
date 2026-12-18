@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "NiKomStr.h"
+#include "NiKomEndian.h"
 
 #include "DiskMem.h"
 
@@ -84,7 +85,11 @@ int GetDiskMemBlockSize(struct DiskMem *diskMem) {
 
 int AllocateDiskMemBlock(struct DiskMem *diskMem) {
   BPTR fh;
-  long bitmapSize, bitmapBytes, oldBitmapSize;
+  int32_t bitmapSize, oldBitmapSize;
+  long bitmapBytes;
+#ifndef NIKOM_AMIGA
+  uint8_t sizeBuf[4];
+#endif
   char bitmapFileName[100], *bitmap;
   int block, arraySize;
 
@@ -95,10 +100,18 @@ int AllocateDiskMemBlock(struct DiskMem *diskMem) {
     }
     bitmapSize = 0;
   } else {
-    if(Read(fh, &bitmapSize, sizeof(long)) != sizeof(long)) {
+#ifdef NIKOM_AMIGA
+    if(Read(fh, &bitmapSize, 4) != 4) {
       Close(fh);
       return -1;
     }
+#else
+    if(Read(fh, sizeBuf, 4) != 4) {
+      Close(fh);
+      return -1;
+    }
+    bitmapSize = (int32_t)NiKomGetBE32(sizeBuf);
+#endif
   }
   oldBitmapSize = bitmapSize;
 
@@ -132,14 +145,23 @@ int AllocateDiskMemBlock(struct DiskMem *diskMem) {
       Close(fh);
       return -1;
     }
-    if(Write(fh, &bitmapSize, sizeof(long)) != sizeof(long)) {
+#ifdef NIKOM_AMIGA
+    if(Write(fh, &bitmapSize, 4) != 4) {
       FreeMem(bitmap, arraySize);
       Close(fh);
       return -1;
     }
+#else
+    NiKomPutBE32(sizeBuf, (uint32_t)bitmapSize);
+    if(Write(fh, sizeBuf, 4) != 4) {
+      FreeMem(bitmap, arraySize);
+      Close(fh);
+      return -1;
+    }
+#endif
   }
 
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     FreeMem(bitmap, arraySize);
     Close(fh);
     return -1;
@@ -162,7 +184,7 @@ void FreeDiskMemBlock(struct DiskMem *diskMem, int block) {
   if((fh = Open(bitmapFileName, MODE_OLDFILE)) == NULL) {
     return;
   }
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     Close(fh);
     return;
   }
@@ -171,7 +193,7 @@ void FreeDiskMemBlock(struct DiskMem *diskMem, int block) {
     return;
   }
   bits &= ~(1 << 7 - (block % 8));
-  if(Seek(fh, block / 8 + sizeof(long), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, block / 8 + 4, OFFSET_BEGINNING) == -1) {
     Close(fh);
     return;
   }

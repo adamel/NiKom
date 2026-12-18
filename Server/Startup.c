@@ -737,12 +737,8 @@ void scanFidoConferences(void) {
     if(conf->type != MOTE_FIDO) {
       continue;
     }
-#ifdef NIKOM_AMIGA
     printf("   %s...\n", conf->namn);
     ReScanFidoConf(conf, 0);
-#else
-    printf("   %s (skipped on non-Amiga)\n", conf->namn);
-#endif
   }
 }
 

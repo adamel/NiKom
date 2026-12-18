@@ -1,5 +1,12 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <proto/exec.h>
+#else
+#include <string.h>
+#include "PlatformString.h"
+#include "PlatformCLI.h"
+#endif
 #include <stdlib.h>
 #include <strings.h>
 #include <stdio.h>
@@ -27,6 +34,7 @@ int main(int argc, char *argv[]) {
       state |= NIKSTATE_AUTOLOGOUT;
     }
   }
+#ifdef NIKOM_AMIGA
   if((NiKomBase = OpenLibrary("nikom.library",0))) {
     if(SetNodeState(nodnr,state)) {
       puts("Suceeded");
@@ -39,5 +47,25 @@ int main(int argc, char *argv[]) {
     puts("Kunde inte öppna nikom.library");
     ret = 20;
   }
+#else
+  {
+    char sockPath[256], cmd[64], resp[128];
+    PlatformCLIDefaultSocketPath(sockPath, sizeof(sockPath));
+    for(i = 2; i < argc - 1; i++) {
+      if(strcmp(argv[i], "--socket") == 0) {
+        strncpy(sockPath, argv[i + 1], sizeof(sockPath) - 1);
+        sockPath[sizeof(sockPath) - 1] = '\0';
+      }
+    }
+    sprintf(cmd, "SETNODESTATE %d %d", nodnr, state);
+    if(PlatformCLISendCommand(sockPath, cmd, resp, sizeof(resp))) {
+      fputs(resp, stdout);
+      ret = (strncmp(resp, "OK", 2) == 0) ? 0 : 10;
+    } else {
+      fprintf(stderr, "Could not connect to %s\n", sockPath);
+      ret = 20;
+    }
+  }
+#endif
   return ret;
 }

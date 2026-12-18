@@ -270,8 +270,9 @@ struct ReadLetter {
 // (extensionIndex - 1) * sizeof(HeaderExtension)
 struct Header {
    short rader, mote, extensionIndex;
-   long person,kom_av[MAXKOM],kom_till_per,nummer,textoffset,
-      tid,kom_i[MAXKOM],kom_till_nr,root_text,footNote;
+   long person,kom_av[MAXKOM],kom_till_per,nummer;
+   intptr_t textoffset;
+   long tid,kom_i[MAXKOM],kom_till_nr,root_text,footNote;
    char arende[41];
 };
 

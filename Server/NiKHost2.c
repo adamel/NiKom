@@ -368,7 +368,7 @@ void createtext(struct RexxMsg *mess) {
         if(mess->rm_Args[4][0]) strncpy(sparhead.arende,mess->rm_Args[4],40);
         else strncpy(sparhead.arende,komhead.arende,40);
         sparhead.person=av;
-        sparhead.textoffset=(long)&edit_list;
+        sparhead.textoffset=(intptr_t)&edit_list;
         if(komtill==-1) {
                 sparhead.kom_till_per=-1;
                 sparhead.kom_till_nr=-1;

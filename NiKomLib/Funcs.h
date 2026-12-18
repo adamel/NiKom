@@ -90,6 +90,15 @@ int __saveds AASM LIBFidoInitComments(register __d0 int confId AREG(d0),
 
 /* Other useful little functions */
 
+#ifndef NIKOM_AMIGA
+# define updatenextletter NiKomLib_updatenextletter
+# define hittaefter       NiKomLib_hittaefter
+# define getzone          NiKomLib_getzone
+# define getnet           NiKomLib_getnet
+# define getnode          NiKomLib_getnode
+# define getpoint         NiKomLib_getpoint
+#endif
+
 /* Matrix.c */
 int sprattmatchar(char *,char *);
 int fidoparsenamn(char *,struct System *);

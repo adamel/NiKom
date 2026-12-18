@@ -11,8 +11,8 @@ MKDIR_P = mkdir -p
 INCLUDES = -IInclude -IPlatform -IUtilLib -INiKomLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
 
-PLATFORM_CFLAGS = -std=c89 -pthread -Wall -Wextra -pedantic -O2 $(DEFINES) $(INCLUDES)
-UTIL_CFLAGS = -std=c89 -pthread -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
+PLATFORM_CFLAGS = -std=gnu89 -pthread -Wall -Wextra -O2 $(DEFINES) $(INCLUDES)
+UTIL_CFLAGS = -std=gnu89 -pthread -fno-strict-aliasing -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
 NIKOMLIB_CFLAGS = $(UTIL_CFLAGS) -funsigned-char -DNIKOMLIB=1 -INiKomLib
 
 PLATFORM_SRCS = \
@@ -35,6 +35,7 @@ UTIL_SRCS = \
 	UtilLib/DateUtils.c \
 	UtilLib/DiskMem.c \
 	UtilLib/DiskUtils.c \
+	UtilLib/FidoUtils.c \
 	UtilLib/FileAreaUtils.c \
 	UtilLib/IntList.c \
 	UtilLib/Logging.c \
@@ -65,6 +66,14 @@ NIKOMLIB_SRCS = \
 NIKOMLIB_OBJS = $(patsubst NiKomLib/%.c,$(NIKOMLIB_OBJDIR)/%.o,$(NIKOMLIB_SRCS)) \
 	$(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o
 NIKOMLIB_LIB = $(NIKOMLIB_OBJDIR)/libnikom.a
+
+SERVER_SRCS = \
+	Server/Config.c \
+	Server/Startup.c \
+	Server/Shutdown.c \
+	Server/NiKServer.c \
+	Server/NodeComm.c \
+	Server/NiKVersion.c
 
 .PHONY: all platform util nikomlib clean
 
@@ -105,4 +114,4 @@ $(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o: Platform/PlatformNiKomLib.c | $(NIKOMLIB_
 
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB)
-	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR)
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux

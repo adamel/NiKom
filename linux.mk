@@ -20,6 +20,7 @@ PLATFORM_SRCS = \
 	Platform/PlatformExec.c \
 	Platform/PlatformDOS.c \
 	Platform/PlatformString.c \
+	Platform/PlatformTagItem.c \
 	Platform/PlatformSync.c \
 	Platform/PlatformLocale.c \
 	Platform/PlatformIPC.c \
@@ -31,6 +32,7 @@ PLATFORM_LIB = Platform/libnikomplatform.a
 
 UTIL_OBJDIR = UtilLib/build-linux
 UTIL_SRCS = \
+	UtilLib/BTree.c \
 	UtilLib/CommandParser.c \
 	UtilLib/ConfigUtils.c \
 	UtilLib/DateUtils.c \
@@ -56,10 +58,13 @@ NIKOMLIB_SRCS = \
 	NiKomLib/Conf.c \
 	NiKomLib/ConferenceTexts.c \
 	NiKomLib/Crypt.c \
+	NiKomLib/Echo.c \
 	NiKomLib/FCrypt.c \
 	NiKomLib/Hash.c \
 	NiKomLib/Lock.c \
+	NiKomLib/Matrix.c \
 	NiKomLib/NodeTypes.c \
+	NiKomLib/ReadFidoText.c \
 	NiKomLib/Terminal.c \
 	NiKomLib/UnreadTexts.c \
 	NiKomLib/Util.c
@@ -90,6 +95,7 @@ NODES_SRCS = \
 	Nodes/ConfCommon.c \
 	Nodes/ConfHeaderExtensions.c \
 	Nodes/OrgMeet.c \
+	Nodes/FidoMeet.c \
 	Nodes/Brev.c \
 	Nodes/Cmd_KOM.c \
 	Nodes/Cmd_Users.c \

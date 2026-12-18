@@ -47,12 +47,12 @@
 #define EKO		1
 
 extern struct System *Servermem;
-extern char outbuffer[],*argument,inmat[];
-extern int nodnr,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,inloggad,
+extern NIKOM_TLS char outbuffer[],*argument,inmat[];
+extern NIKOM_TLS int nodnr,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,inloggad,
   rad,mote2, g_userDataSlot, senast_text_reply_to;
-extern int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf;
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
+extern NIKOM_TLS int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf;
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
 
 void fido_lasa(int tnr,struct Mote *motpek) {
   if(tnr < motpek->lowtext || tnr > motpek->texter) {

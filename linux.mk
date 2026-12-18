@@ -125,6 +125,7 @@ NODES_SRCS = \
 	Nodes/NiKVersion.c
 NODES_OBJS = $(patsubst Nodes/%.c,$(NODES_OBJDIR)/%.o,$(NODES_SRCS)) \
 	$(NODES_OBJDIR)/PlatformIO.o \
+	$(NODES_OBJDIR)/PlatformFifo.o \
 	$(NODES_OBJDIR)/PlatformNodeStubs.o
 NODES_LIB = $(NODES_OBJDIR)/libnikomnodes.a
 
@@ -204,6 +205,9 @@ $(NODES_OBJDIR)/%.o: Nodes/%.c | $(NODES_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
 $(NODES_OBJDIR)/PlatformIO.o: Platform/PlatformIO.c | $(NODES_OBJDIR)
+	$(CC) $(NODES_CFLAGS) -c $< -o $@
+
+$(NODES_OBJDIR)/PlatformFifo.o: Platform/PlatformFifo.c | $(NODES_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
 $(NODES_OBJDIR)/PlatformNodeStubs.o: Platform/PlatformNodeStubs.c | $(NODES_OBJDIR)

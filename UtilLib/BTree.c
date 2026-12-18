@@ -1,7 +1,17 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/memory.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#include "NiKomEndian.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h> // Remove
@@ -15,6 +25,7 @@ struct BTreeMetadata {
 
 struct BTree {
   struct BTreeMetadata md;
+  int memNodeSize;
   struct DiskMem *diskMem;
   struct BNode *root;
   char path[100];
@@ -28,9 +39,13 @@ struct BNode {
   // (keysPerNode + 1) * 4 bytes for child pointers
 };
 
-#define BTREE_NODESIZE(md) (sizeof(struct BNode) \
-                              + md.keysPerNode * (md.keySize + md.valueSize) \
-                              + (md.keysPerNode + 1) * sizeof(int))
+#define BTREE_DISK_HDR_SIZE 6
+#define BTREE_DISK_NODESIZE(md) (BTREE_DISK_HDR_SIZE \
+                                  + (md).keysPerNode * ((md).keySize + (md).valueSize) \
+                                  + ((md).keysPerNode + 1) * 4)
+#define BTREE_MEM_NODESIZE(md) ((int)(sizeof(struct BNode) \
+                                  + (md).keysPerNode * ((md).keySize + (md).valueSize) \
+                                  + ((md).keysPerNode + 1) * sizeof(int)))
 #define BTREE_KEYPTR(tree, node, keyIndex) (((char *)node) \
                                             + sizeof(struct BNode)      \
                                             + (tree->md.keySize + tree->md.valueSize) * (keyIndex))
@@ -54,17 +69,32 @@ int saveMetadata(char *path, struct BTreeMetadata *md) {
   if((fh = Open(fileName, MODE_NEWFILE)) == NULL) {
     return 0;
   }
+#ifdef NIKOM_AMIGA
   if(Write(fh, md, sizeof(struct BTreeMetadata)) != sizeof(struct BTreeMetadata)) {
     Close(fh);
     return 0;
   }
+#else
+  {
+    uint8_t buf[20];
+    NiKomPutBE32(buf + 0, (uint32_t)md->keysPerNode);
+    NiKomPutBE32(buf + 4, (uint32_t)md->keySize);
+    NiKomPutBE32(buf + 8, (uint32_t)md->valueSize);
+    NiKomPutBE32(buf + 12, (uint32_t)md->nodeSize);
+    NiKomPutBE32(buf + 16, (uint32_t)md->rootBlock);
+    if(Write(fh, buf, 20) != 20) {
+      Close(fh);
+      return 0;
+    }
+  }
+#endif
   Close(fh);
   return 1;
 }
 
 #ifndef NIKOMLIB
 char *formatKeyString(void *key, struct BTree *tree) {
-  static char buf[200];
+  static NIKOM_TLS char buf[200];
   switch(debugKeyFormat) {
   case BTREE_DBG_KEY_STRING:
     memcpy(buf, key, tree->md.keySize);
@@ -81,7 +111,7 @@ char *formatKeyString(void *key, struct BTree *tree) {
 
 char *formatValueString(void *value, struct BTree *tree) {
   int i, *intValue = value;
-  static char buf[200]; 
+  static NIKOM_TLS char buf[200]; 
   char tmp[20];
 
   buf[0] = '\0';
@@ -131,11 +161,11 @@ void printDebugString(char *str) {
 
 struct BNode *allocateNode(struct BTree *tree) {
   struct BNode *node;
-  if((node = AllocMem(tree->md.nodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
+  if((node = AllocMem(tree->memNodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
     return NULL;
   }
   if((node->diskMemBlock = AllocateDiskMemBlock(tree->diskMem)) == -1) {
-    FreeMem(node, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
     return NULL;
   }
   return node;
@@ -143,26 +173,73 @@ struct BNode *allocateNode(struct BTree *tree) {
 
 struct BNode *readNode(struct BTree *tree, int block) {
   struct BNode *node;
+#ifndef NIKOM_AMIGA
+  uint8_t *diskBuf;
+  int kvBytes, i;
+#endif
 
-  if((node = AllocMem(tree->md.nodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
+  if((node = AllocMem(tree->memNodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
     return NULL;
   }
 
+#ifdef NIKOM_AMIGA
   if(!ReadDiskMemBlock(tree->diskMem, block, node)) {
-    FreeMem(node, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
     return NULL;
   }
+#else
+  if((diskBuf = AllocMem(tree->md.nodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
+    FreeMem(node, tree->memNodeSize);
+    return NULL;
+  }
+  if(!ReadDiskMemBlock(tree->diskMem, block, diskBuf)) {
+    FreeMem(diskBuf, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
+    return NULL;
+  }
+  node->diskMemBlock = (int)(int32_t)NiKomGetBE32(diskBuf);
+  node->noofKeys = (char)diskBuf[4];
+  node->isLeaf = (char)diskBuf[5];
+  kvBytes = tree->md.keysPerNode * (tree->md.keySize + tree->md.valueSize);
+  memcpy(BTREE_KEYPTR(tree, node, 0), diskBuf + BTREE_DISK_HDR_SIZE, (size_t)kvBytes);
+  for(i = 0; i <= tree->md.keysPerNode; i++) {
+    *BTREE_CHILDPTR(tree, node, i) =
+      (int)(int32_t)NiKomGetBE32(diskBuf + BTREE_DISK_HDR_SIZE + kvBytes + i * 4);
+  }
+  FreeMem(diskBuf, tree->md.nodeSize);
+#endif
   if(block != node->diskMemBlock) {
-    FreeMem(node, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
     return NULL;
   }
   printNode(tree, node, "Reading node");
- return node;
+  return node;
 }
 
 int writeNode(struct BTree *tree, struct BNode *node) {
+#ifdef NIKOM_AMIGA
   printNode(tree, node, "Writing node");
   return WriteDiskMemBlock(tree->diskMem, node->diskMemBlock, node);
+#else
+  uint8_t *diskBuf;
+  int kvBytes, i, ok;
+  printNode(tree, node, "Writing node");
+  if((diskBuf = AllocMem(tree->md.nodeSize, MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
+    return 0;
+  }
+  NiKomPutBE32(diskBuf, (uint32_t)node->diskMemBlock);
+  diskBuf[4] = (uint8_t)node->noofKeys;
+  diskBuf[5] = (uint8_t)node->isLeaf;
+  kvBytes = tree->md.keysPerNode * (tree->md.keySize + tree->md.valueSize);
+  memcpy(diskBuf + BTREE_DISK_HDR_SIZE, BTREE_KEYPTR(tree, node, 0), (size_t)kvBytes);
+  for(i = 0; i <= tree->md.keysPerNode; i++) {
+    NiKomPutBE32(diskBuf + BTREE_DISK_HDR_SIZE + kvBytes + i * 4,
+                 (uint32_t)(*BTREE_CHILDPTR(tree, node, i)));
+  }
+  ok = WriteDiskMemBlock(tree->diskMem, node->diskMemBlock, diskBuf);
+  FreeMem(diskBuf, tree->md.nodeSize);
+  return ok;
+#endif
 }
               
 void BTreePrintRoot(struct BTree *tree) {
@@ -181,7 +258,7 @@ void BTreePrintNodeFromBlock(struct BTree *tree, int block) {
     return;
   }
   printNode(tree, node, "Node");
-  FreeMem(node, tree->md.nodeSize);
+  FreeMem(node, tree->memNodeSize);
 #endif
 }
 
@@ -203,7 +280,8 @@ int BTreeCreate(char *path, int keysPerNode, int keySize, int valueSize) {
   tree->md.keysPerNode = keysPerNode;
   tree->md.keySize = keySize;
   tree->md.valueSize = valueSize;
-  tree->md.nodeSize = BTREE_NODESIZE(tree->md);
+  tree->md.nodeSize = BTREE_DISK_NODESIZE(tree->md);
+  tree->memNodeSize = BTREE_MEM_NODESIZE(tree->md);
 
   if(!CreateDiskMem(path, tree->md.nodeSize)) {
     FreeMem(tree, sizeof(struct BTree));
@@ -222,7 +300,7 @@ int BTreeCreate(char *path, int keysPerNode, int keySize, int valueSize) {
   tree->md.rootBlock = node->diskMemBlock;
 
   if(!saveMetadata(path, &tree->md)) {
-    FreeMem(node, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
     CloseDiskMem(tree->diskMem);
     FreeMem(tree, sizeof(struct BTree));
     return 0;
@@ -231,13 +309,13 @@ int BTreeCreate(char *path, int keysPerNode, int keySize, int valueSize) {
   node->noofKeys = 0;
   node->isLeaf = 1;
   if(!writeNode(tree, node)) {
-    FreeMem(node, tree->md.nodeSize);
+    FreeMem(node, tree->memNodeSize);
     CloseDiskMem(tree->diskMem);
     FreeMem(tree, sizeof(struct BTree));
     return 0;
   }
   
-  FreeMem(node, tree->md.nodeSize);
+  FreeMem(node, tree->memNodeSize);
   CloseDiskMem(tree->diskMem);
   FreeMem(tree, sizeof(struct BTree));
   return 1;
@@ -263,13 +341,37 @@ struct BTree *BTreeOpen(char *path) {
     FreeMem(tree, sizeof(struct BTree));
     return NULL;
   }
+#ifdef NIKOM_AMIGA
   if(Read(fh, &tree->md, sizeof(struct BTreeMetadata)) != sizeof(struct BTreeMetadata)) {
     Close(fh);
     CloseDiskMem(tree->diskMem);
     FreeMem(tree, sizeof(struct BTree));
     return NULL;
   }
+#else
+  {
+    uint8_t buf[20];
+    if(Read(fh, buf, 20) != 20) {
+      Close(fh);
+      CloseDiskMem(tree->diskMem);
+      FreeMem(tree, sizeof(struct BTree));
+      return NULL;
+    }
+    tree->md.keysPerNode = (int)(int32_t)NiKomGetBE32(buf + 0);
+    tree->md.keySize = (int)(int32_t)NiKomGetBE32(buf + 4);
+    tree->md.valueSize = (int)(int32_t)NiKomGetBE32(buf + 8);
+    tree->md.nodeSize = (int)(int32_t)NiKomGetBE32(buf + 12);
+    tree->md.rootBlock = (int)(int32_t)NiKomGetBE32(buf + 16);
+  }
+#endif
   Close(fh);
+  if(tree->md.keysPerNode <= 0 || tree->md.keySize <= 0 || tree->md.valueSize <= 0 ||
+     tree->md.nodeSize != BTREE_DISK_NODESIZE(tree->md)) {
+    CloseDiskMem(tree->diskMem);
+    FreeMem(tree, sizeof(struct BTree));
+    return NULL;
+  }
+  tree->memNodeSize = BTREE_MEM_NODESIZE(tree->md);
 
   strcpy(tree->path, path);
 
@@ -284,7 +386,7 @@ struct BTree *BTreeOpen(char *path) {
 
 void BTreeClose(struct BTree *tree) {
   CloseDiskMem(tree->diskMem);
-  FreeMem(tree->root, tree->md.nodeSize);
+  FreeMem(tree->root, tree->memNodeSize);
   FreeMem(tree, sizeof(struct BTree));
 }
 
@@ -334,7 +436,7 @@ struct BNode *splitChild(struct BTree *tree, struct BNode *parentNode, struct BN
      && writeNode(tree, newNode)) {
     return newNode;
   }
-  FreeMem(newNode, tree->md.nodeSize);
+  FreeMem(newNode, tree->memNodeSize);
   return NULL;
 }
 
@@ -379,7 +481,7 @@ int insertNonFull(struct BTree *tree, struct BNode *node, void *key, void *value
     if(childNode->noofKeys == tree->md.keysPerNode) {
       printDebugString("Child is full, splitting it.");
       if((newChildNode = splitChild(tree, node, childNode, i + 1)) == NULL) {
-        FreeMem(childNode, tree->md.nodeSize);
+        FreeMem(childNode, tree->memNodeSize);
         return 0;
       }
       childToUse = memcmp(key, BTREE_KEYPTR(tree, node, i + 1), tree->md.keySize)  < 0
@@ -389,9 +491,9 @@ int insertNonFull(struct BTree *tree, struct BNode *node, void *key, void *value
     }
     printDebugString("Descending into child.");
     res = insertNonFull(tree, childToUse, key, value);
-    FreeMem(childNode, tree->md.nodeSize);
+    FreeMem(childNode, tree->memNodeSize);
     if(newChildNode != NULL) {
-      FreeMem(newChildNode, tree->md.nodeSize);
+      FreeMem(newChildNode, tree->memNodeSize);
     }
   }
   return res;
@@ -400,9 +502,25 @@ int insertNonFull(struct BTree *tree, struct BNode *node, void *key, void *value
 int BTreeInsert(struct BTree *tree, void *key, void *value) {
   struct BNode *newRootNode, *oldRootNode, *newChildNode;
   int res;
+#ifndef NIKOM_AMIGA
+  uint8_t keyBe[4];
+  uint8_t valBe[256];
+  if(tree->md.keySize == (int)sizeof(int)) {
+    NiKomPutBE32(keyBe, (uint32_t)(*(const int *)key));
+    key = keyBe;
+  }
+  if(tree->md.valueSize <= (int)sizeof(valBe) &&
+     (tree->md.valueSize % (int)sizeof(int)) == 0) {
+    int k, n = tree->md.valueSize / (int)sizeof(int);
+    const int *srcInts = (const int *)value;
+    for(k = 0; k < n; k++) {
+      NiKomPutBE32(valBe + k * 4, (uint32_t)srcInts[k]);
+    }
+    value = valBe;
+  }
+#endif
 
   printDebugString("BTreeInsert() called");
-  printDebugString(key);
   printNode(tree, tree->root, "Before BTreeInsert() - root: ");
   if(tree->root->noofKeys < tree->md.keysPerNode) {
     printDebugString("Calling insertNonFull() on root.");
@@ -416,7 +534,7 @@ int BTreeInsert(struct BTree *tree, void *key, void *value) {
   }
   tree->md.rootBlock = newRootNode->diskMemBlock;
   if(!saveMetadata(tree->path, &tree->md)) {
-    FreeMem(newRootNode, tree->md.nodeSize);
+    FreeMem(newRootNode, tree->memNodeSize);
     return 0;
   }
   tree->root = newRootNode;
@@ -425,12 +543,12 @@ int BTreeInsert(struct BTree *tree, void *key, void *value) {
   *BTREE_CHILDPTR(tree, newRootNode, 0) = oldRootNode->diskMemBlock;
 
   if((newChildNode = splitChild(tree, newRootNode, oldRootNode, 0)) == NULL) {
-    FreeMem(oldRootNode, tree->md.nodeSize);
+    FreeMem(oldRootNode, tree->memNodeSize);
     return 0;
   }
   res = insertNonFull(tree, newRootNode, key, value);
-  FreeMem(oldRootNode, tree->md.nodeSize);
-  FreeMem(newChildNode, tree->md.nodeSize);
+  FreeMem(oldRootNode, tree->memNodeSize);
+  FreeMem(newChildNode, tree->memNodeSize);
   
   return res;
 }
@@ -449,7 +567,7 @@ int getFromChild(struct BTree *tree, struct BNode *node, int childIndex, void *k
     return 0;
   }
   res = getFromNode(tree, child, key, valueBuf);
-  FreeMem(child, tree->md.nodeSize);
+  FreeMem(child, tree->memNodeSize);
   return res;
 }
 
@@ -469,5 +587,28 @@ int getFromNode(struct BTree *tree, struct BNode *node, void *key, void *valueBu
 }
 
 int BTreeGet(struct BTree *tree, void *key, void *valueBuf) {
+#ifdef NIKOM_AMIGA
   return getFromNode(tree, tree->root, key, valueBuf);
+#else
+  uint8_t keyBe[4];
+  uint8_t valBe[256];
+  int ok;
+  if(tree->md.keySize == (int)sizeof(int)) {
+    NiKomPutBE32(keyBe, (uint32_t)(*(const int *)key));
+    key = keyBe;
+  }
+  if(tree->md.valueSize <= (int)sizeof(valBe) &&
+     (tree->md.valueSize % (int)sizeof(int)) == 0) {
+    int k, n = tree->md.valueSize / (int)sizeof(int);
+    int *dstInts = (int *)valueBuf;
+    ok = getFromNode(tree, tree->root, key, valBe);
+    if(ok) {
+      for(k = 0; k < n; k++) {
+        dstInts[k] = (int)(int32_t)NiKomGetBE32(valBe + k * 4);
+      }
+    }
+    return ok;
+  }
+  return getFromNode(tree, tree->root, key, valueBuf);
+#endif
 }

@@ -1,7 +1,9 @@
 *~
 *.uaem
 *.o
+*.a
 *.lnk
+build-linux
 Debug
 NoDebug
 /InitNiKom/InitNiKom

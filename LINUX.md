@@ -17,6 +17,7 @@ This produces:
 - `nikomd` — multi-threaded Telnet BBS daemon (embedded `NiKServer` + nodes)
 - `InitNiKom/build-linux/InitNiKom` — database initializer
 - `Tools/SetNodeState/build-linux/SetNodeState` — CLI node-state tool
+- `Tools/CryptPasswords/build-linux/CryptPasswords` — password encryption tool
 - `Platform/libnikomplatform.a`, `UtilLib/build-linux/libnikomutils.a`,
   `NiKomLib/build-linux/libnikom.a`, `Nodes/build-linux/libnikomnodes.a`
 
@@ -41,6 +42,11 @@ This creates the default `Sysop` account (password `sysop`).
 > **Note:** When copying an existing Amiga BBS tree onto a case-sensitive Linux
 > filesystem, rename `Datocfg` to `DatoCfg` if needed. Swedish ISO-8859-1
 > filenames (such as `Möten.dat`) are mapped to UTF-8 automatically.
+>
+> **Timezones:** Both Amiga and Linux store timestamps via `time()` and format
+> them via `localtime()`. SAS/C's `_tzset.c` defaults to `CST6CDT` (UTC-6) when
+> no `TZ` environment variable is set on AmigaOS, so displayed times may differ
+> by the host timezone offset unless `TZ` matches on both systems.
 
 ## Running `nikomd`
 

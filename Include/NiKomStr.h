@@ -370,6 +370,7 @@ struct SayString {
    long timestamp;
    char text[MAXSAYTKN];
    struct SayString *NextSay;
+   int messageType;
 };
 
 struct ChatRequest {

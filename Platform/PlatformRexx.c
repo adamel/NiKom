@@ -10,6 +10,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #ifdef NIKOM_HAVE_REGINA
@@ -920,6 +921,111 @@ static int tokenizeCommand(char *line, char **tokens, int maxTokens) {
   return count;
 }
 
+static FILE *openRedirectOut(const char *redirectPath) {
+  char redRes[1024];
+  if (redirectPath == NULL || strcasecmp(redirectPath, "nil:") == 0) {
+    return NULL;
+  }
+  if (!NiKomResolvePath(redirectPath, redRes, sizeof(redRes))) {
+    return NULL;
+  }
+  return fopen(redRes, "w");
+}
+
+static void formatDiskSize(unsigned long long bytes, char *buf, size_t bufSize) {
+  static const char *units[] = { "B", "K", "M", "G", "T" };
+  unsigned int u = 0;
+  unsigned long long val = bytes;
+  while (val >= 1024ULL * 10ULL && u < 4) {
+    val /= 1024ULL;
+    u++;
+  }
+  snprintf(buf, bufSize, "%llu%s", val, units[u]);
+}
+
+static void writeDiskInfoRow(FILE *out, const char *unit, const char *amigaPath,
+                             const char *volName) {
+  char resolved[1024];
+  struct statvfs sv;
+  unsigned long long bsize, total, avail, used;
+  unsigned int pct = 0;
+  char sTotal[32], sUsed[32], sFree[32];
+  const char *status;
+
+  if (!NiKomResolvePath(amigaPath, resolved, sizeof(resolved)) ||
+      statvfs(resolved, &sv) != 0) {
+    return;
+  }
+  bsize = (sv.f_frsize > 0) ? (unsigned long long)sv.f_frsize
+                            : (unsigned long long)sv.f_bsize;
+  total = (unsigned long long)sv.f_blocks * bsize;
+  avail = (unsigned long long)sv.f_bavail * bsize;
+  used = (total >= avail) ? (total - avail) : 0ULL;
+  if (total > 0) {
+    pct = (unsigned int)((used * 100ULL) / total);
+  }
+  formatDiskSize(total, sTotal, sizeof(sTotal));
+  formatDiskSize(used, sUsed, sizeof(sUsed));
+  formatDiskSize(avail, sFree, sizeof(sFree));
+  status = (sv.f_flag & ST_RDONLY) ? "Read Only" : "Read/Write";
+  fprintf(out, "%-8s %6s %7s %7s %3u%% %4u  %-10s %s\n",
+          unit, sTotal, sUsed, sFree, pct, 0U, status, volName);
+}
+
+static int readHostMemory(unsigned long long *outTotal, unsigned long long *outAvail) {
+  FILE *fp;
+  char line[256];
+  unsigned long long memTotal = 0, memAvail = 0, memFree = 0;
+  int haveTotal = 0, haveAvail = 0, haveFree = 0;
+
+  fp = fopen("/proc/meminfo", "r");
+  if (fp != NULL) {
+    while (fgets(line, sizeof(line), fp) != NULL) {
+      unsigned long long kb = 0;
+      if (sscanf(line, "MemTotal: %llu kB", &kb) == 1) {
+        memTotal = kb * 1024ULL;
+        haveTotal = 1;
+      } else if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+        memAvail = kb * 1024ULL;
+        haveAvail = 1;
+      } else if (sscanf(line, "MemFree: %llu kB", &kb) == 1) {
+        memFree = kb * 1024ULL;
+        haveFree = 1;
+      }
+    }
+    fclose(fp);
+  }
+  if (!haveTotal) {
+#ifdef _SC_PHYS_PAGES
+    long pages = sysconf(_SC_PHYS_PAGES);
+    long psize = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && psize > 0) {
+      memTotal = (unsigned long long)pages * (unsigned long long)psize;
+      haveTotal = 1;
+    }
+#endif
+  }
+  if (!haveAvail) {
+    if (haveFree) {
+      memAvail = memFree;
+      haveAvail = 1;
+    }
+#ifdef _SC_AVPHYS_PAGES
+    else {
+      long apages = sysconf(_SC_AVPHYS_PAGES);
+      long psize = sysconf(_SC_PAGESIZE);
+      if (apages > 0 && psize > 0) {
+        memAvail = (unsigned long long)apages * (unsigned long long)psize;
+        haveAvail = 1;
+      }
+    }
+#endif
+  }
+  *outTotal = memTotal;
+  *outAvail = haveAvail ? memAvail : 0ULL;
+  return haveTotal;
+}
+
 static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
                                           PRXSTRING retstr) {
   char *cmdBuf;
@@ -1051,6 +1157,29 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
       rc = 10;
     }
     if (out != NULL) {
+      fclose(out);
+    }
+  } else if (strcasecmp(args[0], "info") == 0) {
+    FILE *out = openRedirectOut(redirectPath);
+    if (out != NULL) {
+      fprintf(out, "Mounted disks:\n");
+      fprintf(out, "%-8s %6s %7s %7s %4s %4s  %-10s %s\n",
+              "Unit", "Size", "Used", "Free", "Full", "Errs", "Status", "Name");
+      writeDiskInfoRow(out, "NIKOM:", "NiKom:", "NiKom");
+      writeDiskInfoRow(out, "T:", "T:", "T");
+      fclose(out);
+    }
+  } else if (strcasecmp(args[0], "avail") == 0) {
+    FILE *out = openRedirectOut(redirectPath);
+    if (out != NULL) {
+      unsigned long long total = 0, avail = 0, used = 0;
+      if (readHostMemory(&total, &avail) && total >= avail) {
+        used = total - avail;
+      }
+      fprintf(out, "Type      Available       In-Use      Maximum      Largest\n");
+      fprintf(out, "chip   %12llu %12llu %12llu %12llu\n", 0ULL, 0ULL, 0ULL, 0ULL);
+      fprintf(out, "fast   %12llu %12llu %12llu %12llu\n", avail, used, total, avail);
+      fprintf(out, "total  %12llu %12llu %12llu %12llu\n", avail, used, total, avail);
       fclose(out);
     }
   } else {

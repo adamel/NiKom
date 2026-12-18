@@ -36,6 +36,7 @@
 #include "PlatformExec.h"
 #include "PlatformIPC.h"
 #include "PlatformIO.h"
+#include "PlatformCLI.h"
 #include "PlatformString.h"
 
 /* Server lifecycle entry points (compiled with -DNIKOM_DAEMON_EMBEDDED). */
@@ -306,8 +307,9 @@ done:
 }
 
 int main(int argc, char **argv) {
-  int i, port = 2323, listenFd, opt = 1;
+  int i, port = 2323, listenFd, cliFd = -1, opt = 1;
   const char *bindAddr = "0.0.0.0";
+  const char *sockPath = NULL;
   struct sockaddr_in addr;
   struct sigaction sa;
   pthread_t serverThread;
@@ -321,6 +323,8 @@ int main(int argc, char **argv) {
       port = atoi(argv[++i]);
     } else if (strcmp(argv[i], "--bind") == 0 && i + 1 < argc) {
       bindAddr = argv[++i];
+    } else if (strcmp(argv[i], "--socket") == 0 && i + 1 < argc) {
+      sockPath = argv[++i];
     }
   }
 
@@ -345,16 +349,31 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (sockPath != NULL) {
+    cliFd = PlatformCLIOpenListener(sockPath);
+    if (cliFd >= 0) {
+      printf("nikomd CLI socket listening on %s\n", sockPath);
+    } else {
+      fprintf(stderr, "nikomd: warning: could not open CLI socket '%s'\n", sockPath);
+    }
+  }
+
   printf("nikomd listening on %s:%d\n", bindAddr, port);
   fflush(stdout);
 
   while (!g_stopDaemon) {
-    struct pollfd pfd;
-    int pr;
-    pfd.fd = listenFd;
-    pfd.events = POLLIN;
-    pfd.revents = 0;
-    pr = poll(&pfd, 1, 250);
+    struct pollfd pfds[2];
+    int nfds = 1, pr;
+    pfds[0].fd = listenFd;
+    pfds[0].events = POLLIN;
+    pfds[0].revents = 0;
+    if (cliFd >= 0) {
+      pfds[1].fd = cliFd;
+      pfds[1].events = POLLIN;
+      pfds[1].revents = 0;
+      nfds = 2;
+    }
+    pr = poll(pfds, (nfds_t)nfds, 250);
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -364,7 +383,15 @@ int main(int argc, char **argv) {
     if (pr == 0) {
       continue;
     }
-    if (pfd.revents & POLLIN) {
+    if (cliFd >= 0 && (pfds[1].revents & POLLIN)) {
+      int reqStop = 0;
+      PlatformCLIHandleClient(cliFd, Servermem, &reqStop);
+      if (reqStop) {
+        g_stopDaemon = 1;
+        break;
+      }
+    }
+    if (pfds[0].revents & POLLIN) {
       int clientFd = accept(listenFd, NULL, NULL);
       if (clientFd >= 0) {
         int *fdArg = (int *)malloc(sizeof(int));
@@ -386,6 +413,7 @@ int main(int argc, char **argv) {
 
   printf("nikomd shutting down...\n");
   fflush(stdout);
+  PlatformCLICloseListener(cliFd, sockPath);
   close(listenFd);
   PlatformIPCShutdown();
   pthread_join(serverThread, NULL);

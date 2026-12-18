@@ -13,8 +13,10 @@
 #include <stddef.h>
 
 struct Locale;
+struct CatalogEntry;
 struct Catalog {
-  int placeholder;
+  struct CatalogEntry *entries;
+  size_t count;
 };
 
 #ifndef TAG_DONE

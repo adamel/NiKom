@@ -11,6 +11,7 @@
 #include <time.h>
 #include <rexx/storage.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "ServerFuncs.h"
 #include "NiKomLib.h"
 #include "Startup.h"
@@ -79,7 +80,7 @@ void sparatext(struct NiKMess *message) {
 		Close(fh);
 		return;
 	}
-	if(Write(fh,(void *)headpek,sizeof(struct Header))==-1) {
+	if(NiKomWriteHeader(fh, headpek) == -1) {
 		printf("Fel vid skrivandet av %s\n",filnamn);
 		Close(fh);
 		return;
@@ -118,7 +119,7 @@ void writeinfo(void) {
 	if(!(fh=Open("NiKom:DatoCfg/Sysinfo.dat",MODE_NEWFILE)))
 		printf("Kunde inte öppna Sysinfo.dat\n");
 	else {
-		if(Write(fh,(void *)&Servermem->info,sizeof(struct SysInfo))==-1)
+		if(NiKomWriteSysInfo(fh, &Servermem->info) == -1)
 			printf("Kunde inte skriva Sysinfo.dat\n");
 		Close(fh);
 	}

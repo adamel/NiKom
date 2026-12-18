@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "NiKomLib.h"
 #include "NiKVersion.h"
 #include "Config.h"
@@ -201,8 +202,8 @@ void readSysInfo() {
   if(!(fh=Open(SYSINFO_FILEPATH, MODE_OLDFILE))) {
     cleanup(EXIT_ERROR,"Couldn't open " SYSINFO_FILEPATH "\n");
   }
-  if(Read(fh,(void *)&Servermem->info,sizeof(struct SysInfo))
-     != sizeof(struct SysInfo)) {
+  if(NiKomReadSysInfo(fh, &Servermem->info)
+     != NIKOM_DISK_SYSINFO_SIZE) {
     Close(fh);
     cleanup(EXIT_ERROR, "Couldn't read " SYSINFO_FILEPATH "\n");
   }
@@ -261,7 +262,7 @@ void readTextInfo(void) {
     Close(fh);
     cleanup(EXIT_ERROR, "Couldn't Seek() in Head.dat (1)");
   }
-  if(Read(fh, &readhead, sizeof(struct Header)) != sizeof(struct Header)) {
+  if(NiKomReadHeader(fh, &readhead) != NIKOM_DISK_HEADER_SIZE) {
     Close(fh);
     cleanup(EXIT_ERROR, "Couldn't read Head.dat (1)");
   }
@@ -273,11 +274,11 @@ void readTextInfo(void) {
     printf("Can't open %s.\n", filename);
     cleanup(EXIT_ERROR, "Couldn't get highest textnumber.");
   }
-  if(Seek(fh, -sizeof(struct Header), OFFSET_END) == -1) {
+  if(Seek(fh, -(long)NIKOM_DISK_HEADER_SIZE, OFFSET_END) == -1) {
     Close(fh);
     cleanup(EXIT_ERROR, "Couldn't Seek() in Head.dat (2)");
   }
-  if(Read(fh, &readhead, sizeof(struct Header)) != sizeof(struct Header)) {
+  if(NiKomReadHeader(fh, &readhead) != NIKOM_DISK_HEADER_SIZE) {
     Close(fh);
     cleanup(EXIT_ERROR, "Couldn't read Head.dat (2)");
   }
@@ -289,7 +290,7 @@ void readTextInfo(void) {
 
 void readGroupData(void) {
   BPTR fh;
-  int x = 0;
+  int x = 0, ret;
   struct UserGroup *userGroup;
 
   NewList((struct List *)&Servermem->grupp_list);
@@ -302,16 +303,14 @@ void readGroupData(void) {
                                                 MEMF_CLEAR | MEMF_PUBLIC))) {
       cleanup(EXIT_ERROR, "Out of memory.");
     }
-    SetIoErr(0L);
-    if(!FRead(fh, userGroup, sizeof(struct UserGroup), 1)) {
-      if(IoErr()) {
-        FreeMem(userGroup, sizeof(struct UserGroup));
-        Close(fh);
-        cleanup(EXIT_ERROR, "Error reading Grupper.dat");
-      } else {
-        FreeMem(userGroup, sizeof(struct UserGroup));
-        break;
-      }
+    ret = NiKomReadUserGroup(fh, userGroup);
+    if(ret == -1) {
+      FreeMem(userGroup, sizeof(struct UserGroup));
+      Close(fh);
+      cleanup(EXIT_ERROR, "Error reading Grupper.dat");
+    } else if(ret == 0) {
+      FreeMem(userGroup, sizeof(struct UserGroup));
+      break;
     }
     if(!userGroup->namn[0]) {
       x++;
@@ -338,7 +337,7 @@ void readConferenceData(void) {
                                            MEMF_CLEAR | MEMF_PUBLIC))) {
       cleanup(EXIT_ERROR, "Out of memory.");
     }
-    ret = Read(fh, newConf, sizeof(struct Mote));
+    ret = NiKomReadMote(fh, &newConf->diskConf);
     if(ret == -1) {
       FreeMem(newConf, sizeof(struct ExtMote));
       Close(fh);
@@ -453,7 +452,7 @@ int readSingleUser(int userId) {
     printf("Could not open %s\n", filename);
     return 0;
   }
-  if(Read(fh, &tempuser, sizeof(struct User)) == -1) {
+  if(NiKomReadUser(fh, &tempuser) == -1) {
     printf("Error reading %s\n", filename);
     Close(fh);
     return 0;
@@ -584,7 +583,7 @@ void readLastLogins(void) {
   if(!(fh = Open("NiKom:DatoCfg/Senaste.dat", MODE_OLDFILE))) {
     cleanup(EXIT_ERROR, "Could not read Senaste.dat");
   }
-  if(!Read(fh, Servermem->senaste, sizeof(struct Inloggning) * MAXSENASTE)) {
+  if(!NiKomReadInloggningArray(fh, Servermem->senaste, MAXSENASTE)) {
     Close(fh);
     cleanup(EXIT_ERROR, "Error reading last login data.");
   }
@@ -594,16 +593,16 @@ void readLastLogins(void) {
 
 void readFileAreas(void) {
   BPTR fh;
-  int i;
+  int i, ret;
   if(!(fh = Open("NiKom:DatoCfg/Areor.dat", MODE_OLDFILE))) {
     cleanup(EXIT_ERROR,"Could not open NiKom:DatoCfg/Areor.dat");
   }
-  SetIoErr(0L);
-  Servermem->info.areor = FRead(fh, (void *)Servermem->areor,
-                                sizeof(struct Area), MAXAREA);
-  if(IoErr()) {
+  ret = NiKomReadAreaArray(fh, Servermem->areor, MAXAREA);
+  if(ret == -1) {
+    Close(fh);
     cleanup(EXIT_ERROR, "Error reading Areor.dat");
   }
+  Servermem->info.areor = ret / NIKOM_DISK_AREA_SIZE;
   Close(fh);
   for(i = 0; i < MAXAREA; i++) {
     NewList((struct List *)&Servermem->areor[i].ar_list);
@@ -634,8 +633,8 @@ void readFileAreaFiles(void) {
         Close(fh);
         cleanup(EXIT_ERROR, "Out of memory.");
       }
-      if((readlen = Read(fh, newFile, sizeof(struct DiskFil)))
-         != sizeof(struct DiskFil)) {
+      if((readlen = NiKomReadDiskFil(fh, (struct DiskFil *)newFile))
+         != NIKOM_DISK_DISKFIL_SIZE) {
         FreeMem(newFile, sizeof(struct DiskFil));
         Close(fh);
         if(readlen != 0) {

@@ -1,4 +1,5 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -9,6 +10,12 @@
 #endif
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "NiKomList.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -18,10 +25,12 @@
    prototype in stdio.h */
 # include <unistd.h>
 #endif
+#ifdef NIKOM_AMIGA
 #include <devices/serial.h>
 #include <devices/timer.h>
 #include <xproto.h>
 #include <xpr_lib.h>
+#endif
 #include "NiKomStr.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
@@ -38,28 +47,38 @@
 #define EJEKO	0
 
 extern struct System *Servermem;
-extern int area2,inloggad,nodnr,rad, g_userDataSlot;
+extern NIKOM_TLS int area2,inloggad,nodnr,rad, g_userDataSlot;
+#ifdef NIKOM_AMIGA
 extern struct IOExtSer *serwritereq,*serreadreq,*serchangereq;
 extern struct timerequest *timerreq;
 extern struct MsgPort *serwriteport,*serreadport,*serchangeport,*timerport;
-extern char outbuffer[],inmat[],*argument,zinitstring[],serinput;
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
+#endif
+extern NIKOM_TLS char outbuffer[],inmat[],*argument;
+#ifdef NIKOM_AMIGA
+extern char zinitstring[],serinput;
+#endif
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
 
+NIKOM_TLS char xprfilnamn[100];
+#ifdef NIKOM_AMIGA
 static struct XPR_IO *xio;
 struct Library *XProtocolBase;
 /*
 char zmodeminit[] = "TN OR B16 F0 AN DN KY SN RN PNiKom:Program/Amig",
 	xmodeminit[] = "T0,C1,K0";
 */
-char xprfilnamn[100];
 long countbytes,filesize,cps, ulfiles;
 struct TransferFiles *currentfil;
 struct MinList tf_list;
+#else
+extern NIKOM_TLS struct MinList tf_list;
+#endif
 
 extern int writefiles(int);
 extern int updatefile(int,struct Fil *);
 
+#ifdef NIKOM_AMIGA
 static long __saveds __regargs nik_fopen(char *filename,char *accessmode) {
 	BPTR fh = 0;
 	switch(accessmode[0]) {
@@ -319,6 +338,8 @@ static void xpr_setup(struct XPR_IO *sio) {
 	sio->xpr_data=NULL;
 	return;
 }
+
+#endif /* NIKOM_AMIGA */
 
 int download(void) {
 	int cnt,freedlonly=FALSE, global = 0, matchall = 0;
@@ -605,7 +626,7 @@ int upload(void) {
         continue;
       }
       for(el=(struct EditLine *)edit_list.mlh_Head;el->line_node.mln_Succ;el=(struct EditLine *)el->line_node.mln_Succ) {
-        if(fputs(el->text,fp)) {
+        if(fputs(el->text,fp) == EOF) {
           freeeditlist();
           fclose(fp);
           continue;
@@ -626,6 +647,7 @@ int upload(void) {
   return(0);
 }
 
+#ifdef NIKOM_AMIGA
 int recbinfile(char *dir) {
   int xprreturkod;
   char zmodeminit[100];
@@ -762,3 +784,4 @@ int sendbinfile(void) {
 	puttekn(outbuffer,-1);
 	return(0);
 }
+#endif /* NIKOM_AMIGA */

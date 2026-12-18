@@ -2,7 +2,9 @@
 
 #ifndef NIKOM_AMIGA
 
+#include <stdarg.h>
 #include <string.h>
+#include "PlatformTagItem.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
 #include "Funcs.h"
@@ -178,6 +180,74 @@ int WriteConferenceTexts(void) {
 
 int DeleteConferenceTexts(int numberOfTexts) {
   return LIBDeleteConferenceTexts(numberOfTexts, &g_NiKomBase);
+}
+
+static void collectTags(struct TagItem *out, int maxTags,
+                        unsigned long tag1, va_list ap) {
+  int i = 0;
+  unsigned long tag = tag1;
+  while(tag != TAG_DONE && i < maxTags - 1) {
+    out[i].ti_Tag = tag;
+    out[i].ti_Data = va_arg(ap, uintptr_t);
+    i++;
+    tag = va_arg(ap, unsigned long);
+  }
+  out[i].ti_Tag = TAG_DONE;
+  out[i].ti_Data = 0;
+}
+
+void Matrix2NiKom(void) {
+  LIBMatrix2NiKom(&g_NiKomBase);
+}
+
+struct FidoText *ReadFidoText(char *filename, struct TagItem *tags) {
+  return LIBReadFidoText(filename, tags, &g_NiKomBase);
+}
+
+struct FidoText *ReadFidoTextTags(char *filename, unsigned long tag1Type, ...) {
+  struct TagItem tags[32];
+  va_list ap;
+  va_start(ap, tag1Type);
+  collectTags(tags, 32, tag1Type, ap);
+  va_end(ap);
+  return LIBReadFidoText(filename, tags, &g_NiKomBase);
+}
+
+void FreeFidoText(struct FidoText *fidoText) {
+  LIBFreeFidoText(fidoText);
+}
+
+int WriteFidoText(struct FidoText *fidoText, struct TagItem *tags) {
+  return LIBWriteFidoText(fidoText, tags, &g_NiKomBase);
+}
+
+int WriteFidoTextTags(struct FidoText *fidoText, unsigned long tag1Type, ...) {
+  struct TagItem tags[32];
+  va_list ap;
+  va_start(ap, tag1Type);
+  collectTags(tags, 32, tag1Type, ap);
+  va_end(ap);
+  return LIBWriteFidoText(fidoText, tags, &g_NiKomBase);
+}
+
+void ReScanFidoConf(struct Mote *conf, int verbose) {
+  LIBReScanFidoConf(conf, verbose, &g_NiKomBase);
+}
+
+void UpdateFidoConf(struct Mote *conf) {
+  LIBUpdateFidoConf(conf, &g_NiKomBase);
+}
+
+void UpdateAllFidoConf(void) {
+  LIBUpdateAllFidoConf(&g_NiKomBase);
+}
+
+void ReScanAllFidoConf(void) {
+  LIBReScanAllFidoConf(&g_NiKomBase);
+}
+
+int FidoInitComments(int confId) {
+  return LIBFidoInitComments(confId, &g_NiKomBase);
 }
 
 #endif /* !NIKOM_AMIGA */

@@ -6,11 +6,11 @@
 
 #include "ConfCommon.h"
 
-extern int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, senast_text_typ, senast_text_mote,
+extern NIKOM_TLS int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, senast_text_typ, senast_text_mote,
   senast_text_reply_to;
-extern struct ReadLetter brevread;
+extern NIKOM_TLS struct ReadLetter brevread;
 extern struct System *Servermem;
-extern char *argument;
+extern NIKOM_TLS char *argument;
 
 int parseTextNumber(char *str, int requestedType) {
   struct Mote *conf;

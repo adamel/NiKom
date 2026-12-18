@@ -29,15 +29,15 @@
 #define LOWERCASE(ch) (ch | CASE_BIT)
 #define UPPERCASE(ch) (ch & ~CASE_BIT)
 
-extern int nodnr, rxlinecount, g_userDataSlot, inloggad;
-extern char outbuffer[];
+extern NIKOM_TLS int nodnr, rxlinecount, g_userDataSlot, inloggad;
+extern NIKOM_TLS char outbuffer[];
 extern struct System *Servermem;
 
-char inmat[1024];     /* Används av getstring() */
-char catoutbuf[1200];
-int radcnt = 0;
+NIKOM_TLS char inmat[1024];     /* Används av getstring() */
+NIKOM_TLS char catoutbuf[1200];
+NIKOM_TLS int radcnt = 0;
 
-char commandhistory[10][1025];
+NIKOM_TLS char commandhistory[10][1025];
 
 int checkvalue(char *buffer);
 int handle1bChar(void);

@@ -1,4 +1,6 @@
 #include "NiKomCompat.h"
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -9,6 +11,14 @@
 #endif
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -36,13 +46,13 @@
 #define EKO		1
 
 extern struct System *Servermem;
-extern int nodnr, inloggad, mote2, senast_text_typ, senast_text_nr, radcnt, g_userDataSlot;
-extern char inmat[],*argument,usernamebuf[];
-extern struct Inloggning Statstr;
-extern struct Header readhead;
-extern struct MinList aliaslist, edit_list;
+extern NIKOM_TLS int nodnr, inloggad, mote2, senast_text_typ, senast_text_nr, radcnt, g_userDataSlot;
+extern NIKOM_TLS char inmat[],*argument,usernamebuf[];
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct Header readhead;
+extern NIKOM_TLS struct MinList aliaslist, edit_list;
 
-char gruppnamebuf[41];
+NIKOM_TLS char gruppnamebuf[41];
 
 int movetext(void) {
   int textId, newConfId, oldConfId;

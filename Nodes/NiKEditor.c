@@ -1,4 +1,6 @@
 #include "NiKomCompat.h"
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -9,6 +11,14 @@
 #endif
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -25,15 +35,15 @@
 #include "NiKEditor.h"
 
 extern struct System *Servermem;
-extern char inmat[], crashmail;
-extern int rad,nu_skrivs,nodnr, inloggad, g_userDataSlot;
+extern NIKOM_TLS char inmat[], crashmail;
+extern NIKOM_TLS int rad,nu_skrivs,nodnr, inloggad, g_userDataSlot;
 extern struct Library *FifoBase;
 
-char yankbuffer[81],edxxcombuf[257];
-int antkol=0,kolpos=0,edxxcommand=FALSE,edxxleft=0;
+NIKOM_TLS char yankbuffer[81],edxxcombuf[257];
+NIKOM_TLS int antkol=0,kolpos=0,edxxcommand=FALSE,edxxleft=0;
 
-struct MinList edit_list;
-struct EditLine *curline,*tmpline;
+NIKOM_TLS struct MinList edit_list;
+NIKOM_TLS struct EditLine *curline,*tmpline;
 
 struct EditLine *allocEditLine(void);
 void quote(struct EditContext *context);

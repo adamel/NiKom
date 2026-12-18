@@ -17,8 +17,8 @@
 #include "Languages.h"
 
 extern struct System *Servermem;
-extern int nodnr, inloggad, g_userDataSlot;
-struct Catalog *g_Catalog;
+extern NIKOM_TLS int nodnr, inloggad, g_userDataSlot;
+NIKOM_TLS struct Catalog *g_Catalog;
 char *g_FlagNames[ANTFLAGG];
 
 void loadNewCatalog(int lang) {

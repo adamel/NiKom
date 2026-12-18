@@ -47,15 +47,15 @@
 
 
 extern struct System *Servermem;
-extern char outbuffer[],*argument,inmat[];
-extern int inloggad,nodnr,senast_text_typ,senast_text_nr,senast_text_mote,senast_brev_nr,senast_brev_anv,nu_skrivs;
-extern int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, g_userDataSlot;
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
-extern struct Header readhead;
+extern NIKOM_TLS char outbuffer[],*argument,inmat[];
+extern NIKOM_TLS int inloggad,nodnr,senast_text_typ,senast_text_nr,senast_text_mote,senast_brev_nr,senast_brev_anv,nu_skrivs;
+extern NIKOM_TLS int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, g_userDataSlot;
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
+extern NIKOM_TLS struct Header readhead;
 
-struct ReadLetter brevread,brevspar;
-char crashmail;
+NIKOM_TLS struct ReadLetter brevread,brevspar;
+NIKOM_TLS char crashmail;
 
 static void savefidocopy(struct FidoText *ft, int anv);
 

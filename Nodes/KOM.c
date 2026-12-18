@@ -37,13 +37,13 @@
 #define CMD_DISPNOTIF 331
 #define MAILBOX_CONFID -1
 
-struct Stack *g_unreadRepliesStack;
-struct IntList *g_readRepliesList;
+NIKOM_TLS struct Stack *g_unreadRepliesStack;
+NIKOM_TLS struct IntList *g_readRepliesList;
 
 extern struct System *Servermem;
-extern int inloggad, nodnr, nodestate, mote2, g_userDataSlot;
-extern long logintime, extratime;
-extern char inmat[], *argument;
+extern NIKOM_TLS int inloggad, nodnr, nodestate, mote2, g_userDataSlot;
+extern NIKOM_TLS long logintime, extratime;
+extern NIKOM_TLS char inmat[], *argument;
 
 struct Kommando internalGoMailCommand = {
   { NULL, NULL },

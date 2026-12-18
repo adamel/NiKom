@@ -1,4 +1,6 @@
 #include "NiKomCompat.h"
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <proto/exec.h>
 #ifdef HAVE_PROTO_ALIB_H
@@ -10,6 +12,14 @@
 #include <proto/utility.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdio.h>
 #ifdef __GNUC__
 /* In gcc access() is defined in unistd.h, while SAS/C has the
@@ -18,7 +28,11 @@
 /* ...and mkdir() is defined in sys/stat... */
 # include <sys/stat.h>
 /* ...and takes an extra mode argument. */
-# define mkdir(path) mkdir((path), 0755)
+# ifdef NIKOM_AMIGA
+#  define mkdir(path) mkdir((path), 0755)
+# else
+#  define mkdir(path) NiKomMkdir(path)
+# endif
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -37,10 +51,10 @@
 #define EKO		1
 
 extern struct System *Servermem;
-extern int nodnr,inloggad,area2,rad, g_userDataSlot;
-extern char outbuffer[],inmat[],*argument;
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
+extern NIKOM_TLS int nodnr,inloggad,area2,rad, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[],inmat[],*argument;
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
 
 int writefiles(int area)
 {

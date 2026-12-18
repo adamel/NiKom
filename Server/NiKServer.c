@@ -36,7 +36,9 @@ int CXBRK(void) { return(0); }
 
 extern char windowTitle[];
 
+#ifndef NIKOM_DAEMON_EMBEDDED
 void DisplayInternalError(void) {}
+#endif
 
 void sparatext(struct NiKMess *message) {
 	BPTR fh;

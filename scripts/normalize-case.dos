@@ -1,0 +1,435 @@
+; Normalize directory and file casing in an existing NiKom: installation
+; to match the canonical casing expected on case-sensitive filesystems.
+;
+; Usage: Execute scripts/normalize-case.dos
+
+FailAt 20
+
+IF NOT EXISTS NiKom:
+  Echo "Error: NiKom: assign not found."
+  Quit 10
+ENDIF
+
+; Top-level directories
+IF EXISTS NiKom:Catalogs
+  Rename >NIL: NiKom:Catalogs NiKom:Catalogs
+ENDIF
+IF EXISTS NiKom:DatoCfg
+  Rename >NIL: NiKom:DatoCfg NiKom:DatoCfg
+ENDIF
+IF EXISTS NiKom:FidoComments
+  Rename >NIL: NiKom:FidoComments NiKom:FidoComments
+ENDIF
+IF EXISTS NiKom:Lappar
+  Rename >NIL: NiKom:Lappar NiKom:Lappar
+ENDIF
+IF EXISTS NiKom:Log
+  Rename >NIL: NiKom:Log NiKom:Log
+ENDIF
+IF EXISTS NiKom:Manualer
+  Rename >NIL: NiKom:Manualer NiKom:Manualer
+ENDIF
+IF EXISTS NiKom:Moten
+  Rename >NIL: NiKom:Moten NiKom:Moten
+ENDIF
+IF EXISTS NiKom:Privat
+  Rename >NIL: NiKom:Privat NiKom:Privat
+ENDIF
+IF EXISTS NiKom:RexxTools
+  Rename >NIL: NiKom:RexxTools NiKom:RexxTools
+ENDIF
+IF EXISTS NiKom:Texter
+  Rename >NIL: NiKom:Texter NiKom:Texter
+ENDIF
+IF EXISTS NiKom:Tools
+  Rename >NIL: NiKom:Tools NiKom:Tools
+ENDIF
+IF EXISTS NiKom:Users
+  Rename >NIL: NiKom:Users NiKom:Users
+ENDIF
+IF EXISTS NiKom:bin
+  Rename >NIL: NiKom:bin NiKom:bin
+ENDIF
+IF EXISTS NiKom:libs
+  Rename >NIL: NiKom:libs NiKom:libs
+ENDIF
+IF EXISTS NiKom:rexx
+  Rename >NIL: NiKom:rexx NiKom:rexx
+ENDIF
+
+; DatoCfg/
+IF EXISTS NiKom:DatoCfg/Areor
+  Rename >NIL: NiKom:DatoCfg/Areor NiKom:DatoCfg/Areor
+ENDIF
+IF EXISTS NiKom:DatoCfg/Commands.cfg
+  Rename >NIL: NiKom:DatoCfg/Commands.cfg NiKom:DatoCfg/Commands.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/ConNode.cfg
+  Rename >NIL: NiKom:DatoCfg/ConNode.cfg NiKom:DatoCfg/ConNode.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/NiKomFido.cfg
+  Rename >NIL: NiKom:DatoCfg/NiKomFido.cfg NiKom:DatoCfg/NiKomFido.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/NodeTypes.cfg
+  Rename >NIL: NiKom:DatoCfg/NodeTypes.cfg NiKom:DatoCfg/NodeTypes.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Nycklar.cfg
+  Rename >NIL: NiKom:DatoCfg/Nycklar.cfg NiKom:DatoCfg/Nycklar.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/SerNode.cfg
+  Rename >NIL: NiKom:DatoCfg/SerNode.cfg NiKom:DatoCfg/SerNode.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Status.cfg
+  Rename >NIL: NiKom:DatoCfg/Status.cfg NiKom:DatoCfg/Status.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/StyleSheets.cfg
+  Rename >NIL: NiKom:DatoCfg/StyleSheets.cfg NiKom:DatoCfg/StyleSheets.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/System.cfg
+  Rename >NIL: NiKom:DatoCfg/System.cfg NiKom:DatoCfg/System.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Areor.dat
+  Rename >NIL: NiKom:DatoCfg/Areor.dat NiKom:DatoCfg/Areor.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/ConferenceTexts.dat
+  Rename >NIL: NiKom:DatoCfg/ConferenceTexts.dat NiKom:DatoCfg/ConferenceTexts.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Grupper.dat
+  Rename >NIL: NiKom:DatoCfg/Grupper.dat NiKom:DatoCfg/Grupper.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/LegacyConversion.dat
+  Rename >NIL: NiKom:DatoCfg/LegacyConversion.dat NiKom:DatoCfg/LegacyConversion.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Senaste.dat
+  Rename >NIL: NiKom:DatoCfg/Senaste.dat NiKom:DatoCfg/Senaste.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Sysinfo.dat
+  Rename >NIL: NiKom:DatoCfg/Sysinfo.dat NiKom:DatoCfg/Sysinfo.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Möten.dat
+  Rename >NIL: NiKom:DatoCfg/Möten.dat NiKom:DatoCfg/Möten.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Textmot.dat
+  Rename >NIL: NiKom:DatoCfg/Textmot.dat NiKom:DatoCfg/Textmot.dat
+ENDIF
+
+; Moten/{Head,Text,Extensions}<N>.dat
+IF EXISTS NiKom:Moten/Head0.dat
+  Rename >NIL: NiKom:Moten/Head0.dat NiKom:Moten/Head0.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text0.dat
+  Rename >NIL: NiKom:Moten/Text0.dat NiKom:Moten/Text0.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions0.dat
+  Rename >NIL: NiKom:Moten/Extensions0.dat NiKom:Moten/Extensions0.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head1.dat
+  Rename >NIL: NiKom:Moten/Head1.dat NiKom:Moten/Head1.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text1.dat
+  Rename >NIL: NiKom:Moten/Text1.dat NiKom:Moten/Text1.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions1.dat
+  Rename >NIL: NiKom:Moten/Extensions1.dat NiKom:Moten/Extensions1.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head2.dat
+  Rename >NIL: NiKom:Moten/Head2.dat NiKom:Moten/Head2.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text2.dat
+  Rename >NIL: NiKom:Moten/Text2.dat NiKom:Moten/Text2.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions2.dat
+  Rename >NIL: NiKom:Moten/Extensions2.dat NiKom:Moten/Extensions2.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head3.dat
+  Rename >NIL: NiKom:Moten/Head3.dat NiKom:Moten/Head3.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text3.dat
+  Rename >NIL: NiKom:Moten/Text3.dat NiKom:Moten/Text3.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions3.dat
+  Rename >NIL: NiKom:Moten/Extensions3.dat NiKom:Moten/Extensions3.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head4.dat
+  Rename >NIL: NiKom:Moten/Head4.dat NiKom:Moten/Head4.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text4.dat
+  Rename >NIL: NiKom:Moten/Text4.dat NiKom:Moten/Text4.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions4.dat
+  Rename >NIL: NiKom:Moten/Extensions4.dat NiKom:Moten/Extensions4.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head5.dat
+  Rename >NIL: NiKom:Moten/Head5.dat NiKom:Moten/Head5.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text5.dat
+  Rename >NIL: NiKom:Moten/Text5.dat NiKom:Moten/Text5.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions5.dat
+  Rename >NIL: NiKom:Moten/Extensions5.dat NiKom:Moten/Extensions5.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head6.dat
+  Rename >NIL: NiKom:Moten/Head6.dat NiKom:Moten/Head6.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text6.dat
+  Rename >NIL: NiKom:Moten/Text6.dat NiKom:Moten/Text6.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions6.dat
+  Rename >NIL: NiKom:Moten/Extensions6.dat NiKom:Moten/Extensions6.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head7.dat
+  Rename >NIL: NiKom:Moten/Head7.dat NiKom:Moten/Head7.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text7.dat
+  Rename >NIL: NiKom:Moten/Text7.dat NiKom:Moten/Text7.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions7.dat
+  Rename >NIL: NiKom:Moten/Extensions7.dat NiKom:Moten/Extensions7.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head8.dat
+  Rename >NIL: NiKom:Moten/Head8.dat NiKom:Moten/Head8.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text8.dat
+  Rename >NIL: NiKom:Moten/Text8.dat NiKom:Moten/Text8.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions8.dat
+  Rename >NIL: NiKom:Moten/Extensions8.dat NiKom:Moten/Extensions8.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head9.dat
+  Rename >NIL: NiKom:Moten/Head9.dat NiKom:Moten/Head9.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text9.dat
+  Rename >NIL: NiKom:Moten/Text9.dat NiKom:Moten/Text9.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions9.dat
+  Rename >NIL: NiKom:Moten/Extensions9.dat NiKom:Moten/Extensions9.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head10.dat
+  Rename >NIL: NiKom:Moten/Head10.dat NiKom:Moten/Head10.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text10.dat
+  Rename >NIL: NiKom:Moten/Text10.dat NiKom:Moten/Text10.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions10.dat
+  Rename >NIL: NiKom:Moten/Extensions10.dat NiKom:Moten/Extensions10.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head11.dat
+  Rename >NIL: NiKom:Moten/Head11.dat NiKom:Moten/Head11.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text11.dat
+  Rename >NIL: NiKom:Moten/Text11.dat NiKom:Moten/Text11.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions11.dat
+  Rename >NIL: NiKom:Moten/Extensions11.dat NiKom:Moten/Extensions11.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head12.dat
+  Rename >NIL: NiKom:Moten/Head12.dat NiKom:Moten/Head12.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text12.dat
+  Rename >NIL: NiKom:Moten/Text12.dat NiKom:Moten/Text12.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions12.dat
+  Rename >NIL: NiKom:Moten/Extensions12.dat NiKom:Moten/Extensions12.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head13.dat
+  Rename >NIL: NiKom:Moten/Head13.dat NiKom:Moten/Head13.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text13.dat
+  Rename >NIL: NiKom:Moten/Text13.dat NiKom:Moten/Text13.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions13.dat
+  Rename >NIL: NiKom:Moten/Extensions13.dat NiKom:Moten/Extensions13.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head14.dat
+  Rename >NIL: NiKom:Moten/Head14.dat NiKom:Moten/Head14.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text14.dat
+  Rename >NIL: NiKom:Moten/Text14.dat NiKom:Moten/Text14.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions14.dat
+  Rename >NIL: NiKom:Moten/Extensions14.dat NiKom:Moten/Extensions14.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head15.dat
+  Rename >NIL: NiKom:Moten/Head15.dat NiKom:Moten/Head15.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text15.dat
+  Rename >NIL: NiKom:Moten/Text15.dat NiKom:Moten/Text15.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions15.dat
+  Rename >NIL: NiKom:Moten/Extensions15.dat NiKom:Moten/Extensions15.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head16.dat
+  Rename >NIL: NiKom:Moten/Head16.dat NiKom:Moten/Head16.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text16.dat
+  Rename >NIL: NiKom:Moten/Text16.dat NiKom:Moten/Text16.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions16.dat
+  Rename >NIL: NiKom:Moten/Extensions16.dat NiKom:Moten/Extensions16.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head17.dat
+  Rename >NIL: NiKom:Moten/Head17.dat NiKom:Moten/Head17.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text17.dat
+  Rename >NIL: NiKom:Moten/Text17.dat NiKom:Moten/Text17.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions17.dat
+  Rename >NIL: NiKom:Moten/Extensions17.dat NiKom:Moten/Extensions17.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head18.dat
+  Rename >NIL: NiKom:Moten/Head18.dat NiKom:Moten/Head18.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text18.dat
+  Rename >NIL: NiKom:Moten/Text18.dat NiKom:Moten/Text18.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions18.dat
+  Rename >NIL: NiKom:Moten/Extensions18.dat NiKom:Moten/Extensions18.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head19.dat
+  Rename >NIL: NiKom:Moten/Head19.dat NiKom:Moten/Head19.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text19.dat
+  Rename >NIL: NiKom:Moten/Text19.dat NiKom:Moten/Text19.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions19.dat
+  Rename >NIL: NiKom:Moten/Extensions19.dat NiKom:Moten/Extensions19.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head20.dat
+  Rename >NIL: NiKom:Moten/Head20.dat NiKom:Moten/Head20.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text20.dat
+  Rename >NIL: NiKom:Moten/Text20.dat NiKom:Moten/Text20.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions20.dat
+  Rename >NIL: NiKom:Moten/Extensions20.dat NiKom:Moten/Extensions20.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head21.dat
+  Rename >NIL: NiKom:Moten/Head21.dat NiKom:Moten/Head21.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text21.dat
+  Rename >NIL: NiKom:Moten/Text21.dat NiKom:Moten/Text21.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions21.dat
+  Rename >NIL: NiKom:Moten/Extensions21.dat NiKom:Moten/Extensions21.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head22.dat
+  Rename >NIL: NiKom:Moten/Head22.dat NiKom:Moten/Head22.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text22.dat
+  Rename >NIL: NiKom:Moten/Text22.dat NiKom:Moten/Text22.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions22.dat
+  Rename >NIL: NiKom:Moten/Extensions22.dat NiKom:Moten/Extensions22.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head23.dat
+  Rename >NIL: NiKom:Moten/Head23.dat NiKom:Moten/Head23.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text23.dat
+  Rename >NIL: NiKom:Moten/Text23.dat NiKom:Moten/Text23.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions23.dat
+  Rename >NIL: NiKom:Moten/Extensions23.dat NiKom:Moten/Extensions23.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head24.dat
+  Rename >NIL: NiKom:Moten/Head24.dat NiKom:Moten/Head24.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text24.dat
+  Rename >NIL: NiKom:Moten/Text24.dat NiKom:Moten/Text24.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions24.dat
+  Rename >NIL: NiKom:Moten/Extensions24.dat NiKom:Moten/Extensions24.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head25.dat
+  Rename >NIL: NiKom:Moten/Head25.dat NiKom:Moten/Head25.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text25.dat
+  Rename >NIL: NiKom:Moten/Text25.dat NiKom:Moten/Text25.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions25.dat
+  Rename >NIL: NiKom:Moten/Extensions25.dat NiKom:Moten/Extensions25.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head26.dat
+  Rename >NIL: NiKom:Moten/Head26.dat NiKom:Moten/Head26.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text26.dat
+  Rename >NIL: NiKom:Moten/Text26.dat NiKom:Moten/Text26.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions26.dat
+  Rename >NIL: NiKom:Moten/Extensions26.dat NiKom:Moten/Extensions26.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head27.dat
+  Rename >NIL: NiKom:Moten/Head27.dat NiKom:Moten/Head27.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text27.dat
+  Rename >NIL: NiKom:Moten/Text27.dat NiKom:Moten/Text27.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions27.dat
+  Rename >NIL: NiKom:Moten/Extensions27.dat NiKom:Moten/Extensions27.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head28.dat
+  Rename >NIL: NiKom:Moten/Head28.dat NiKom:Moten/Head28.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text28.dat
+  Rename >NIL: NiKom:Moten/Text28.dat NiKom:Moten/Text28.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions28.dat
+  Rename >NIL: NiKom:Moten/Extensions28.dat NiKom:Moten/Extensions28.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head29.dat
+  Rename >NIL: NiKom:Moten/Head29.dat NiKom:Moten/Head29.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text29.dat
+  Rename >NIL: NiKom:Moten/Text29.dat NiKom:Moten/Text29.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions29.dat
+  Rename >NIL: NiKom:Moten/Extensions29.dat NiKom:Moten/Extensions29.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head30.dat
+  Rename >NIL: NiKom:Moten/Head30.dat NiKom:Moten/Head30.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text30.dat
+  Rename >NIL: NiKom:Moten/Text30.dat NiKom:Moten/Text30.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions30.dat
+  Rename >NIL: NiKom:Moten/Extensions30.dat NiKom:Moten/Extensions30.dat
+ENDIF
+IF EXISTS NiKom:Moten/Head31.dat
+  Rename >NIL: NiKom:Moten/Head31.dat NiKom:Moten/Head31.dat
+ENDIF
+IF EXISTS NiKom:Moten/Text31.dat
+  Rename >NIL: NiKom:Moten/Text31.dat NiKom:Moten/Text31.dat
+ENDIF
+IF EXISTS NiKom:Moten/Extensions31.dat
+  Rename >NIL: NiKom:Moten/Extensions31.dat NiKom:Moten/Extensions31.dat
+ENDIF
+
+; Users/<d>/<u>/{Data,UnreadTexts,Bitmap0,Notifications,Lapp}
+IF EXISTS NiKom:Users
+  List >T:nikom-norm-users.dos NiKom:Users ALL DIRS LFORMAT="IF EXISTS *"%p%n/Data*"*N  Rename >NIL: *"%p%n/Data*" *"%p%n/Data*"*NENDIF*NIF EXISTS *"%p%n/UnreadTexts*"*N  Rename >NIL: *"%p%n/UnreadTexts*" *"%p%n/UnreadTexts*"*NENDIF*NIF EXISTS *"%p%n/Bitmap0*"*N  Rename >NIL: *"%p%n/Bitmap0*" *"%p%n/Bitmap0*"*NENDIF*NIF EXISTS *"%p%n/Notifications*"*N  Rename >NIL: *"%p%n/Notifications*" *"%p%n/Notifications*"*NENDIF*NIF EXISTS *"%p%n/Lapp*"*N  Rename >NIL: *"%p%n/Lapp*" *"%p%n/Lapp*"*NENDIF"
+  Execute T:nikom-norm-users.dos
+  Delete >NIL: T:nikom-norm-users.dos
+ENDIF
+
+; Catalogs/ and Log/
+IF EXISTS NiKom:Catalogs/svenska
+  Rename >NIL: NiKom:Catalogs/svenska NiKom:Catalogs/svenska
+ENDIF
+IF EXISTS NiKom:Catalogs/svenska/NiKom.catalog
+  Rename >NIL: NiKom:Catalogs/svenska/NiKom.catalog NiKom:Catalogs/svenska/NiKom.catalog
+ENDIF
+IF EXISTS NiKom:Log/Fido.log
+  Rename >NIL: NiKom:Log/Fido.log NiKom:Log/Fido.log
+ENDIF
+IF EXISTS NiKom:Log/System.log
+  Rename >NIL: NiKom:Log/System.log NiKom:Log/System.log
+ENDIF
+IF EXISTS NiKom:Log/Usage.log
+  Rename >NIL: NiKom:Log/Usage.log NiKom:Log/Usage.log
+ENDIF
+
+; Known shipped rexx mismatch from NiKom 2.6.0
+IF EXISTS NiKom:rexx/ExtKom520.nik
+  Rename >NIL: NiKom:rexx/ExtKom520.nik NiKom:rexx/ExtKom520.nik
+ENDIF
+
+Echo "NiKom: casing normalization complete."

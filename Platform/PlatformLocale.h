@@ -1,0 +1,32 @@
+#ifndef NIKOM_PLATFORM_LOCALE_H
+#define NIKOM_PLATFORM_LOCALE_H
+
+#include "NiKomCompat.h"
+
+#ifdef NIKOM_AMIGA
+
+#include <libraries/locale.h>
+#include <proto/locale.h>
+
+#else /* !NIKOM_AMIGA */
+
+#include <stddef.h>
+
+struct Locale;
+struct Catalog {
+  int placeholder;
+};
+
+#ifndef TAG_DONE
+# define TAG_DONE 0
+#endif
+
+struct Catalog *OpenCatalog(struct Locale *locale, const char *name,
+                            uint32_t tag1, ...);
+void CloseCatalog(struct Catalog *catalog);
+const char *GetCatalogStr(struct Catalog *catalog, int32_t stringNum,
+                          const char *defaultString);
+
+#endif /* NIKOM_AMIGA */
+
+#endif /* NIKOM_PLATFORM_LOCALE_H */

@@ -3,7 +3,9 @@
 #ifndef NIKOM_AMIGA
 
 #include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
+#include "Logging.h"
 #include "PlatformTagItem.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
@@ -252,6 +254,17 @@ int FidoInitComments(int confId) {
 
 int ReNumberConf(struct Mote *conf, int confId, int newLowest) {
   return LIBReNumberConf(conf, confId, newLowest, &g_NiKomBase);
+}
+
+void LogEventWithServermem(struct System *sm, enum LogFiles logFile,
+                           enum LogLevels logLevel, char *fmt, ...) {
+  char buf[500];
+  va_list ap;
+  (void)sm;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  LogEvent(logFile, logLevel, "%s", buf);
 }
 
 #endif /* !NIKOM_AMIGA */

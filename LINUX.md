@@ -18,6 +18,7 @@ This produces:
 - `InitNiKom/build-linux/InitNiKom` — database initializer
 - `Tools/SetNodeState/build-linux/SetNodeState` — CLI node-state tool
 - `Tools/CryptPasswords/build-linux/CryptPasswords` — password encryption tool
+- `Tools/NiKomFido/build-linux/NiKomFido` — FidoNet update/rescan CLI tool
 - `Platform/libnikomplatform.a`, `UtilLib/build-linux/libnikomutils.a`,
   `NiKomLib/build-linux/libnikom.a`, `Nodes/build-linux/libnikomnodes.a`
 
@@ -67,6 +68,8 @@ over an `AF_UNIX` stream socket:
 - `STATUS` — returns active node count and global `lowtext`/`hightext`
 - `SETNODESTATE <node> <state>` — updates `nodestate` on an active node thread
 - `SHUTDOWN` — requests a clean daemon shutdown
+- `UPDATEFIDO`, `RESCANCONF <conf>`, `RESCANALLCONF`, `RENUMBERCONF <conf> <low>`,
+  `INITCOMMENTS <conf>` — FidoNet maintenance commands (used by `NiKomFido`)
 
 `SetNodeState` connects to this socket automatically (`--socket`, `$NIKOM_SOCKET`,
 or `$NIKOM_TMP/nikomd.sock`):
@@ -85,8 +88,10 @@ or `$NIKOM_TMP/nikomd.sock`):
 - New user registration, login/logout, live login/logout notifications
 - Forums, reading/writing/commenting (line & full-screen editors), private mail
 - Amiga IFF `CTLG` `.catalog` localization (`Catalogs/svenska/NiKom.catalog`)
-- `InitNiKom` and Unix-socket `SetNodeState`
+- `InitNiKom`, `CryptPasswords`, and Unix-socket `SetNodeState` / `NiKomFido`
+- FidoNet modules (`BTree`, `ReadFidoText`, `Matrix`, `Echo`, `FidoMeet`) and
+  startup Fido forum scanning
 
 **Deferred:**
 - ARexx scripts & `NIKOMREXXHOST` (Phase 5: embedded Regina REXX)
-- XPR file transfers, FIFO doors, offline QWK/grab, and FidoNet tossing (Phase 6)
+- XPR file transfers, FIFO doors, and offline QWK/grab (Phase 6)

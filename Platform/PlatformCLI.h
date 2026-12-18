@@ -8,6 +8,9 @@
 #include <stddef.h>
 #include "NiKomStr.h"
 
+typedef int (*PlatformCLICommandHandler)(const char *cmd, char *respBuf,
+                                         size_t respSize);
+void PlatformCLISetFidoHandler(PlatformCLICommandHandler handler);
 void PlatformCLIDefaultSocketPath(char *buf, size_t bufSize);
 int PlatformCLIOpenListener(const char *sockPath);
 void PlatformCLICloseListener(int fd, const char *sockPath);

@@ -250,4 +250,8 @@ int FidoInitComments(int confId) {
   return LIBFidoInitComments(confId, &g_NiKomBase);
 }
 
+int ReNumberConf(struct Mote *conf, int confId, int newLowest) {
+  return LIBReNumberConf(conf, confId, newLowest, &g_NiKomBase);
+}
+
 #endif /* !NIKOM_AMIGA */

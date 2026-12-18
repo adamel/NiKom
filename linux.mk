@@ -11,14 +11,17 @@ MKDIR_P = mkdir -p
 INCLUDES = -IInclude -IPlatform -IUtilLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
 
-PLATFORM_CFLAGS = -std=c89 -Wall -Wextra -pedantic -O2 $(DEFINES) $(INCLUDES)
-UTIL_CFLAGS = -std=c89 -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
+PLATFORM_CFLAGS = -std=c89 -pthread -Wall -Wextra -pedantic -O2 $(DEFINES) $(INCLUDES)
+UTIL_CFLAGS = -std=c89 -pthread -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
+NIKOMLIB_CFLAGS = $(UTIL_CFLAGS) -funsigned-char -DNIKOMLIB=1 -INiKomLib
 
 PLATFORM_SRCS = \
 	Platform/PlatformList.c \
 	Platform/PlatformExec.c \
 	Platform/PlatformDOS.c \
 	Platform/PlatformString.c \
+	Platform/PlatformSync.c \
+	Platform/PlatformLocale.c \
 	Platform/NiKomSerialize.c
 
 PLATFORM_OBJS = $(PLATFORM_SRCS:.c=.o)
@@ -29,24 +32,47 @@ UTIL_SRCS = \
 	UtilLib/CommandParser.c \
 	UtilLib/ConfigUtils.c \
 	UtilLib/DateUtils.c \
+	UtilLib/DiskMem.c \
 	UtilLib/DiskUtils.c \
 	UtilLib/FileAreaUtils.c \
 	UtilLib/IntList.c \
+	UtilLib/Logging.c \
+	UtilLib/Notifications.c \
 	UtilLib/ServerMemUtils.c \
 	UtilLib/Stack.c \
 	UtilLib/StringUtils.c \
-	UtilLib/Trie.c
+	UtilLib/Trie.c \
+	UtilLib/UserDataUtils.c \
+	UtilLib/UserMessageUtils.c
 
 UTIL_OBJS = $(patsubst UtilLib/%.c,$(UTIL_OBJDIR)/%.o,$(UTIL_SRCS))
 UTIL_LIB = $(UTIL_OBJDIR)/libnikomutils.a
 
-.PHONY: all platform util clean
+NIKOMLIB_OBJDIR = NiKomLib/build-linux
+NIKOMLIB_SRCS = \
+	NiKomLib/Conf.c \
+	NiKomLib/ConferenceTexts.c \
+	NiKomLib/Crypt.c \
+	NiKomLib/FCrypt.c \
+	NiKomLib/Hash.c \
+	NiKomLib/Lock.c \
+	NiKomLib/NodeTypes.c \
+	NiKomLib/Terminal.c \
+	NiKomLib/UnreadTexts.c \
+	NiKomLib/Util.c
 
-all: platform util
+NIKOMLIB_OBJS = $(patsubst NiKomLib/%.c,$(NIKOMLIB_OBJDIR)/%.o,$(NIKOMLIB_SRCS))
+NIKOMLIB_LIB = $(NIKOMLIB_OBJDIR)/libnikom.a
+
+.PHONY: all platform util nikomlib clean
+
+all: platform util nikomlib
 
 platform: $(PLATFORM_LIB)
 
 util: $(UTIL_LIB)
+
+nikomlib: $(NIKOMLIB_LIB)
 
 $(PLATFORM_LIB): $(PLATFORM_OBJS)
 	$(AR) $(ARFLAGS) $@ $(PLATFORM_OBJS)
@@ -63,6 +89,15 @@ $(UTIL_LIB): $(UTIL_OBJS)
 $(UTIL_OBJDIR)/%.o: UtilLib/%.c | $(UTIL_OBJDIR)
 	$(CC) $(UTIL_CFLAGS) -c $< -o $@
 
+$(NIKOMLIB_OBJDIR):
+	$(MKDIR_P) $(NIKOMLIB_OBJDIR)
+
+$(NIKOMLIB_LIB): $(NIKOMLIB_OBJS)
+	$(AR) $(ARFLAGS) $@ $(NIKOMLIB_OBJS)
+
+$(NIKOMLIB_OBJDIR)/%.o: NiKomLib/%.c | $(NIKOMLIB_OBJDIR)
+	$(CC) $(NIKOMLIB_CFLAGS) -c $< -o $@
+
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB)
-	$(RM) -r $(UTIL_OBJDIR)
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR)

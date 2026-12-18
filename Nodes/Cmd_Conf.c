@@ -4,6 +4,7 @@
 #include <exec/memory.h>
 #include <proto/dos.h>
 #include "NiKomStr.h"
+#include "NiKomEndian.h"
 #include "Nodes.h"
 #include "NiKomLib.h"
 #include "NiKomFuncs.h"
@@ -332,31 +333,31 @@ void Cmd_Search(void) {
 int setReactionInExtension(struct MemHeaderExtension *ext, long newReaction) {
   struct MemHeaderExtensionNode *extNode;
   int i, j;
-  long userId, oldReaction;
-  struct HeaderExtension_Reaction *extReact;
+  uint32_t reactionData, oldReaction;
+  long userId;
   
   ITER_EL(extNode, ext->nodes, node, struct MemHeaderExtensionNode *) {
     for(i = 0; i < 4; i++) {
       if(extNode->ext.items[i].type == REACTION) {
-        extReact = (struct HeaderExtension_Reaction *) extNode->ext.items[i].data;
         for(j = 0; j < 16; j += 1) {
-          oldReaction = extReact->reactions[j] & 0xff000000;
-          userId = extReact->reactions[j] & 0x00ffffff;
-          if(extReact->reactions[j] != 0) {
+          reactionData = NiKomGetBE32(&extNode->ext.items[i].data[j * 4]);
+          oldReaction = reactionData & 0xff000000UL;
+          userId = (long)(reactionData & 0x00ffffffUL);
+          if(reactionData != 0) {
             if(userId != inloggad) {
               continue;
             }
-            if(newReaction == oldReaction) {
+            if((uint32_t)newReaction == oldReaction) {
               return 0;
             }
           }
-          extReact->reactions[j] = newReaction | inloggad;
+          NiKomPutBE32(&extNode->ext.items[i].data[j * 4], (uint32_t)(newReaction | inloggad));
           extNode->dirty = 1;
           return 1;
         }
       } else if(extNode->ext.items[i].type == NONE) {
         extNode->ext.items[i].type = REACTION;
-        *((long *)extNode->ext.items[i].data) = newReaction | inloggad;
+        NiKomPutBE32(extNode->ext.items[i].data, (uint32_t)(newReaction | inloggad));
         extNode->dirty = 1;
         return 1;
       }
@@ -369,7 +370,7 @@ int setReactionInExtension(struct MemHeaderExtension *ext, long newReaction) {
     return 1;
   }
   extNode->ext.items[0].type = REACTION;
-  *((long *)extNode->ext.items[0].data) = newReaction | inloggad;
+  NiKomPutBE32(extNode->ext.items[0].data, (uint32_t)(newReaction | inloggad));
   return 1;
 }
 

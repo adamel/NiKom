@@ -69,6 +69,9 @@ void NiKomSetRootDir(const char *dir) {
   }
   strncpy(g_rootDir, dir, sizeof(g_rootDir) - 1);
   g_rootDir[sizeof(g_rootDir) - 1] = '\0';
+  if(g_rootDir[0] != '\0') {
+    setenv("NIKOM_ROOT", g_rootDir, 1);
+  }
 }
 
 void NiKomSetTmpDir(const char *dir) {
@@ -99,22 +102,79 @@ static int joinPath(const char *base, const char *rel, char *outBuf, size_t outS
   return 1;
 }
 
+static int copyLatin1ToUtf8(const char *src, char *dst, size_t dstSize) {
+  size_t out = 0;
+
+  while(*src) {
+    unsigned char c = (unsigned char)*src++;
+    if(c < 0x80) {
+      if(out + 1 >= dstSize) {
+        return 0;
+      }
+      dst[out++] = (char)c;
+    } else {
+      if(out + 2 >= dstSize) {
+        return 0;
+      }
+      dst[out++] = (char)(0xC0 | (c >> 6));
+      dst[out++] = (char)(0x80 | (c & 0x3F));
+    }
+  }
+  if(out >= dstSize) {
+    return 0;
+  }
+  dst[out] = '\0';
+  return 1;
+}
+
+static int hasParentTraversal(const char *path) {
+  const char *p = path;
+  while(*p) {
+    if(p[0] == '.' && p[1] == '.' && (p[2] == '\0' || p[2] == '/')) {
+      return 1;
+    }
+    while(*p && *p != '/') {
+      p++;
+    }
+    while(*p == '/') {
+      p++;
+    }
+  }
+  return 0;
+}
+
 int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize) {
   size_t len;
+  char utf8Rel[1024];
 
   if(amigaPath == NULL || outBuf == NULL || outSize == 0) {
     return 0;
   }
   if(prefixCaseMatch(amigaPath, "NiKom:")) {
-    return joinPath(getRootDir(), amigaPath + 6, outBuf, outSize);
+    if(!copyLatin1ToUtf8(amigaPath + 6, utf8Rel, sizeof(utf8Rel)) ||
+       hasParentTraversal(utf8Rel)) {
+      return 0;
+    }
+    return joinPath(getRootDir(), utf8Rel, outBuf, outSize);
   }
   if(prefixCaseMatch(amigaPath, "T:")) {
-    return joinPath(getTmpDir(), amigaPath + 2, outBuf, outSize);
+    if(!copyLatin1ToUtf8(amigaPath + 2, utf8Rel, sizeof(utf8Rel)) ||
+       hasParentTraversal(utf8Rel)) {
+      return 0;
+    }
+    return joinPath(getTmpDir(), utf8Rel, outBuf, outSize);
   }
   if(prefixCaseMatch(amigaPath, "RAM:")) {
-    return joinPath(getTmpDir(), amigaPath + 4, outBuf, outSize);
+    if(!copyLatin1ToUtf8(amigaPath + 4, utf8Rel, sizeof(utf8Rel)) ||
+       hasParentTraversal(utf8Rel)) {
+      return 0;
+    }
+    return joinPath(getTmpDir(), utf8Rel, outBuf, outSize);
   }
 
+  if(hasParentTraversal(amigaPath)) {
+    return 0;
+  }
   len = strlen(amigaPath);
   if(len + 1 > outSize) {
     return 0;

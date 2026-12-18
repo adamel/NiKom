@@ -10,27 +10,24 @@
 #include "UnreadTexts.h"
 #include "PlatformSync.h"
 #include "PlatformNiKomLib.h"
+#include "CharTabs.h"
 
 struct NiKomBase g_NiKomBase;
 
 void NiKomLibInitStatic(struct System *servermem) {
-  int i;
-
   memset(&g_NiKomBase, 0, sizeof(g_NiKomBase));
   InitSemaphore(&g_NiKomBase.sem);
   g_NiKomBase.Servermem = servermem;
-  for (i = 0; i < 256; i++) {
-    g_NiKomBase.IbmToAmiga[i] = (UBYTE)i;
-    g_NiKomBase.AmigaToIbm[i] = (UBYTE)i;
-    g_NiKomBase.SF7ToAmiga[i] = (UBYTE)i;
-    g_NiKomBase.AmigaToSF7[i] = (UBYTE)i;
-    g_NiKomBase.MacToAmiga[i] = (UBYTE)i;
-    g_NiKomBase.AmigaToMac[i] = (UBYTE)i;
-    g_NiKomBase.CP850ToAmiga[i] = (UBYTE)i;
-    g_NiKomBase.AmigaToCP850[i] = (UBYTE)i;
-    g_NiKomBase.CP866ToAmiga[i] = (UBYTE)i;
-    g_NiKomBase.AmigaToCP866[i] = (UBYTE)i;
-  }
+  memcpy(g_NiKomBase.IbmToAmiga, IbmToAmiga, 256);
+  memcpy(g_NiKomBase.SF7ToAmiga, SF7ToAmiga, 256);
+  memcpy(g_NiKomBase.MacToAmiga, MacToAmiga, 256);
+  memcpy(g_NiKomBase.CP850ToAmiga, CP850ToAmiga, 256);
+  memcpy(g_NiKomBase.CP866ToAmiga, CP866ToAmiga, 256);
+  memcpy(g_NiKomBase.AmigaToIbm, AmigaToIbm, 256);
+  memcpy(g_NiKomBase.AmigaToSF7, AmigaToSF7, 256);
+  memcpy(g_NiKomBase.AmigaToMac, AmigaToMac, 256);
+  memcpy(g_NiKomBase.AmigaToCP850, AmigaToCP850, 256);
+  memcpy(g_NiKomBase.AmigaToCP866, AmigaToCP866, 256);
 }
 
 void InitServermem(struct System *servermem) {

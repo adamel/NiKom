@@ -82,6 +82,12 @@
 
 #include <time.h>
 #include <stdlib.h>
+#include "NiKomCompat.h"
+#ifndef NIKOM_AMIGA
+#include <fcntl.h>
+#include <unistd.h>
+#define crypt nikom_crypt
+#endif
 /* I now assume that you have des.h available */
 #include "Des.h"
 
@@ -583,7 +589,7 @@ char *crypt(buf,salt)
 const char *buf;
 const char *salt;
 	{
-	static char buff[14];
+	static NIKOM_TLS char buff[14];
 
 	return(des_fcrypt(buf,salt,buff));
 	}
@@ -712,6 +718,7 @@ DES_LONG Eswap1;
 
 char *generateSalt(char *saltbuf, int saltLength) {
   int i, rnd;
+#ifdef NIKOM_AMIGA
   unsigned int clock[2];
 
   timer(clock);
@@ -721,6 +728,36 @@ char *generateSalt(char *saltbuf, int saltLength) {
     rnd = rand() % 50;
     saltbuf[i] = rnd < 25 ? rnd + 65 : rnd + 72;
   }
+#else
+  unsigned char rbuf[32];
+  int got = 0, ufd;
+
+  if(saltLength > 0 && saltLength <= (int)sizeof(rbuf)) {
+    ufd = open("/dev/urandom", O_RDONLY);
+    if(ufd >= 0) {
+      ssize_t n = read(ufd, rbuf, (size_t)saltLength);
+      if(n == (ssize_t)saltLength) {
+        got = 1;
+      }
+      close(ufd);
+    }
+  }
+  if(!got) {
+    unsigned int seed = (unsigned int)time(NULL) ^
+                        (unsigned int)clock() ^
+                        (unsigned int)(uintptr_t)&seed;
+    for(i = 0; i < saltLength; i++) {
+      seed = seed * 1103515245U + 12345U;
+      rnd = (int)((seed >> 16) % 50U);
+      saltbuf[i] = (char)(rnd < 25 ? rnd + 65 : rnd + 72);
+    }
+  } else {
+    for(i = 0; i < saltLength; i++) {
+      rnd = (int)(rbuf[i] % 50U);
+      saltbuf[i] = (char)(rnd < 25 ? rnd + 65 : rnd + 72);
+    }
+  }
+#endif
   saltbuf[saltLength] = '\0';
 
   return saltbuf;

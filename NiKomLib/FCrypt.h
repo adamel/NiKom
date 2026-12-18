@@ -14,6 +14,10 @@ char *des_fcrypt(const char *buf, const char *salt, char *ret);
  * and returns that pointer. Consecutive calls will overwrite previous
  * result. Must not be called from concurrent code, such as nikom.library..
  */
+#include "NiKomCompat.h"
+#ifndef NIKOM_AMIGA
+#define crypt nikom_crypt
+#endif
 char *crypt(const char *buf, const char *salt);
 
 char *generateSalt(char *saltbuf, int saltLength);

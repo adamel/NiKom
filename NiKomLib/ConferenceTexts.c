@@ -1,4 +1,5 @@
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "NiKomLib.h"
 #include "NiKomBase.h"
 
@@ -232,11 +233,11 @@ int __saveds AASM LIBWriteConferenceTexts(
     ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_CONFTEXTS]);
     return 0;
   }
-  writeRes = Write(file, NiKomBase->Servermem->confTexts.texts,
-                   textsToWrite * sizeof(short));
+  writeRes = NiKomWriteBE16Array(file, NiKomBase->Servermem->confTexts.texts,
+                                 textsToWrite);
   Close(file);
   ReleaseSemaphore(&NiKomBase->Servermem->semaphores[NIKSEM_CONFTEXTS]);
-  return writeRes == textsToWrite * sizeof(short);
+  return writeRes == textsToWrite * 2;
 }
 
 /****** nikom.library/DeleteConferenceTexts *************************
@@ -296,15 +297,15 @@ static int writeSingleConfText(int arrayPos, struct System *Servermem) {
     ReleaseSemaphore(&Servermem->semaphores[NIKSEM_CONFTEXTS]);
     return 0;
   }
-  if(Seek(file, arrayPos * sizeof(short), OFFSET_BEGINNING) == -1) {
+  if(Seek(file, arrayPos * 2, OFFSET_BEGINNING) == -1) {
     Close(file);
     ReleaseSemaphore(&Servermem->semaphores[NIKSEM_CONFTEXTS]);
     return 0;
   }
-  writeRes = Write(file, &Servermem->confTexts.texts[arrayPos], sizeof(short));
+  writeRes = NiKomWriteBE16Array(file, &Servermem->confTexts.texts[arrayPos], 1);
   Close(file);
   ReleaseSemaphore(&Servermem->semaphores[NIKSEM_CONFTEXTS]);
-  return writeRes == sizeof(short);
+  return writeRes == 2;
 }
 
 static int growConfTextsArray(int neededPos, struct System *Servermem) {

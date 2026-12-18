@@ -391,7 +391,7 @@ int org_initheader(int komm) {
   time(&tid);
   ts = localtime(&tid);
   sparhead.tid = tid;
-  sparhead.textoffset = (long)&edit_list;
+  sparhead.textoffset = (intptr_t)&edit_list;
   sparhead.extensionIndex = 0;
   SendStringCat("\r\n\n%s", CATSTR(MSG_WRITE_FORUM), getmotnamn(sparhead.mote));
   SendString("    %4d%02d%02d %02d:%02d\r\n",

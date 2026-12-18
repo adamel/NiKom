@@ -13,19 +13,21 @@
 #include <stddef.h>
 
 struct Locale;
+struct CatalogEntry;
 struct Catalog {
-  int placeholder;
+  struct CatalogEntry *entries;
+  size_t count;
 };
 
 #ifndef TAG_DONE
-# define TAG_DONE 0
+# define TAG_DONE 0UL
 #endif
 #ifndef OC_Language
 # define OC_Language 0x80090002UL
 #endif
 
 struct Catalog *OpenCatalog(struct Locale *locale, const char *name,
-                            uint32_t tag1, ...);
+                            unsigned long tag1, ...);
 void CloseCatalog(struct Catalog *catalog);
 const char *GetCatalogStr(struct Catalog *catalog, int32_t stringNum,
                           const char *defaultString);

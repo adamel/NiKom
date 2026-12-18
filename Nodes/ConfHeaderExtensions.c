@@ -9,6 +9,7 @@
 #include <proto/dos.h>
 #include <stdio.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "NiKomFuncs.h"
 #include "Logging.h"
 
@@ -76,7 +77,7 @@ int SaveHeaderExtension(struct MemHeaderExtension *ext) {
       continue;
     }
     if(node->index > 0) {
-      pos = (node->index - 1) * sizeof(struct HeaderExtension);
+      pos = (node->index - 1) * NIKOM_DISK_HEADEREXTENSION_SIZE;
       if(Seek(fh, pos, OFFSET_BEGINNING) == -1) {
         Close(fh);
         NiKPermit();
@@ -91,9 +92,9 @@ int SaveHeaderExtension(struct MemHeaderExtension *ext) {
         return 1;
       }
       pos = Seek(fh, 0, OFFSET_CURRENT);
-      node->index = (pos / sizeof(struct HeaderExtension)) + 1;
+      node->index = (pos / NIKOM_DISK_HEADEREXTENSION_SIZE) + 1;
     }
-    if(Write(fh, &node->ext ,sizeof(struct HeaderExtension)) == -1) {
+    if(NiKomWriteHeaderExtension(fh, &node->ext) == -1) {
       Close(fh);
       NiKPermit();
       LogEvent(SYSTEM_LOG, ERROR, "Error writing to %s.", fileName);
@@ -151,9 +152,9 @@ struct MemHeaderExtension *ReadHeaderExtension(int textId, int index) {
     node->dirty = 0;
     node->index = index;
 
-    pos = (index - 1) * sizeof(struct HeaderExtension);
+    pos = (index - 1) * NIKOM_DISK_HEADEREXTENSION_SIZE;
     if(Seek(fh, pos, OFFSET_BEGINNING) == -1
-       || Read(fh, &node->ext, sizeof(struct HeaderExtension)) != sizeof(struct HeaderExtension)) {
+       || NiKomReadHeaderExtension(fh, &node->ext) != NIKOM_DISK_HEADEREXTENSION_SIZE) {
       Close(fh);
       DeleteMemHeaderExtension(ext);
       NiKPermit();

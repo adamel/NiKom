@@ -12,6 +12,7 @@
 #include <devices/timer.h>
 #include "StringUtils.h"
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
 #include "NiKomLib.h"
@@ -358,13 +359,13 @@ void writemeet(struct Mote *motpek) {
 		NiKPermit();
 		return;
 	}
-	if(Seek(fh,motpek->nummer*sizeof(struct Mote),OFFSET_BEGINNING)==-1) {
+	if(Seek(fh,motpek->nummer * NIKOM_DISK_MOTE_SIZE,OFFSET_BEGINNING)==-1) {
 		puttekn("\r\n\nKunde inte söka i Moten.dat!\r\n\n",-1);
 		Close(fh);
 		NiKPermit();
 		return;
 	}
-	if(Write(fh,(void *)motpek,sizeof(struct Mote))==-1) {
+	if(NiKomWriteMote(fh, motpek) == -1) {
 		puttekn("\r\n\nFel vid skrivandet av Möten.dat\r\n",-1);
 	}
 	Close(fh);

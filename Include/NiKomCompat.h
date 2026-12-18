@@ -76,6 +76,9 @@ int stcgfn(char *node, const char *name);
 # ifndef EXEC_TYPES_H
 #  define EXEC_TYPES_H
 # endif
+# ifndef TAG_USER
+#  define TAG_USER 0x80000000UL
+# endif
 typedef int8_t BYTE;
 typedef uint8_t UBYTE;
 typedef int16_t WORD;

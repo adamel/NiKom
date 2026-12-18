@@ -1,3 +1,5 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <rexx/storage.h>
 #include <utility/tagitem.h>
@@ -5,6 +7,11 @@
 #include <proto/dos.h>
 #include <dos/dos.h>
 #include <dos/exall.h>
+#else
+#include <time.h>
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -53,7 +60,7 @@ void createDirOrDie(char *dirname) {
 
 void createFile(char *filename, void *data, int size) {
   FILE *fp;
-  if((fp = fopen(filename, "w"))) {
+  if((fp = fopen(filename, "wb"))) {
     if(size > 0) {
       fwrite(data, size, 1, fp);
     }
@@ -147,6 +154,7 @@ void deleteFileOrDie(char *filename) {
   }
 }
 
+#ifdef NIKOM_AMIGA
 int handleExAllResult(struct ExAllControl *ec, struct ExAllData *ed, char *dirname) {
   char filename[100];
   int success;
@@ -168,7 +176,28 @@ int handleExAllResult(struct ExAllControl *ec, struct ExAllData *ed, char *dirna
   return 1;
 }
 
+#endif
+
 int deleteDir(char *dirname) {
+#ifndef NIKOM_AMIGA
+  BPTR lock;
+  struct FileInfoBlock fib;
+  char filename[256];
+  int success = TRUE;
+  if(!(lock = Lock(dirname, ACCESS_READ))) return 1;
+  printf("Deleting all files in directory %s\n", dirname);
+  if(Examine(lock, &fib)) {
+    while(ExNext(lock, &fib)) {
+      sprintf(filename, "%s/%s", dirname, fib.fib_FileName);
+      if(fib.fib_DirEntryType < 0) success = deleteFile(filename);
+      else success = deleteDir(filename);
+      if(!success) break;
+    }
+  }
+  UnLock(lock);
+  if(success) success = deleteFile(dirname);
+  return success;
+#else
   char __aligned buffer[2048];
   struct ExAllControl *ec;
   int moreFromExAll, success = TRUE;
@@ -197,6 +226,7 @@ int deleteDir(char *dirname) {
     success = deleteFile(dirname);
   }
   return success;
+#endif
 }
 
 void deleteDirOrDie(char *dirname) {

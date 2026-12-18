@@ -1,6 +1,11 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
+#else
+#include "PlatformExec.h"
+#endif
 #include "NiKomLib.h"
 #include "Funcs.h"
 

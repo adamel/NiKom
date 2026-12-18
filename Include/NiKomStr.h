@@ -465,7 +465,7 @@ struct NiKMess {
    struct Message stdmess;
    char nod;
    short kommando;
-   long data;
+   intptr_t data;
    long extdata1;
    long extdata2;
 };

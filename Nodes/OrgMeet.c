@@ -343,7 +343,7 @@ void org_sparatext(void) {
     sparhead.kom_i[i] = -1;
     sparhead.kom_av[i] = -1;
   }
-  nummer = sendservermess(SPARATEXTEN, (long)&sparhead);
+  nummer = sendservermess(SPARATEXTEN, (intptr_t)&sparhead);
   SendStringCat("\r\n%s\r\n", CATSTR(MSG_WRITE_TEXT_GOT_NUMBER), nummer);
   if(Servermem->cfg->logmask & LOG_TEXT) {
     LogEvent(USAGE_LOG, INFO, "%s skriver text %d i %s",

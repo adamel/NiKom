@@ -1,0 +1,61 @@
+[Unit]
+Description=NiKom BBS daemon (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nikom
+Group=nikom
+UMask=0007
+
+Environment=NIKOM_BIND=127.0.0.1
+Environment=NIKOM_PORT=2323
+Environment=NIKOM_ROOT=/var/lib/nikom/%i
+Environment=NIKOM_SOCKET=/run/nikomd/%i/nikomd.sock
+Environment=NIKOM_TMP=/tmp
+Environment=TZ=Europe/Stockholm
+EnvironmentFile=-/etc/nikomd/%i.conf
+
+StateDirectory=nikom/%i
+StateDirectoryMode=0770
+BindReadOnlyPaths=-/usr/share/nikom/Catalogs:/var/lib/nikom/%i/Catalogs
+RuntimeDirectory=nikomd/%i
+RuntimeDirectoryMode=0770
+
+ExecStart=/usr/local/bin/nikomd --root ${NIKOM_ROOT} --tmp ${NIKOM_TMP} --bind ${NIKOM_BIND} --port ${NIKOM_PORT} --socket ${NIKOM_SOCKET}
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=2
+
+# Hardening (compatible with systemd-nspawn)
+NoNewPrivileges=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/zero rw
+DeviceAllow=/dev/urandom r
+DeviceAllow=/dev/ptmx rw
+DeviceAllow=char-pts rw
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @raw-io
+SystemCallFilter=setfsuid setfsgid
+
+[Install]
+WantedBy=multi-user.target

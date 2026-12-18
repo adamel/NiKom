@@ -32,7 +32,7 @@ int linkSayString(struct SayString *newSayString, int userDataSlot) {
   }
 }
 
-int addSayString(int userDataSlot, int fromUserId, char *str) {
+int addSayString(int userDataSlot, int fromUserId, char *str, int messageType) {
   struct SayString *newSayString;
   int ret;
 
@@ -44,6 +44,7 @@ int addSayString(int userDataSlot, int fromUserId, char *str) {
   }
   newSayString->fromuser = fromUserId;
   newSayString->timestamp = time(NULL);
+  newSayString->messageType = messageType;
   strncpy(newSayString->text, str, MAXSAYTKN - 1);
   newSayString->text[MAXSAYTKN - 1] = 0;
 
@@ -76,7 +77,7 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
     if((slot = FindUserDataSlot(toUserId)) == -1) {
       return 3;
     }
-    return addSayString(slot, fromUserId, str);
+    return addSayString(slot, fromUserId, str, messageType);
   }
 
   for(i = 0; i < MAXNOD; i++) {
@@ -94,7 +95,7 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
       continue;
     }
     if(!hasSentToUser(Servermem->nodeInfo[i].userLoggedIn, sentUsers)) {
-      addSayString(slot, fromUserId, str);
+      addSayString(slot, fromUserId, str, messageType);
     }
   }
   return 1;

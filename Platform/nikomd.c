@@ -318,8 +318,8 @@ static void *nodeThreadMain(void *arg) {
     displaysay();
     SendInfoFile("Logout.txt", 0);
   }
-  sprintf(tellstr, "loggade just ut fr\xe5n nod %d", nodnr);
-  SendUserMessage(inloggad, -1, tellstr, NIK_MESSAGETYPE_LOGNOTIFY);
+  sprintf(tellstr, "%d", nodnr);
+  SendUserMessage(inloggad, -1, tellstr, NIK_MESSAGETYPE_LOGOUT);
 
   Servermem->nodeInfo[nodnr].userLoggedIn = -1;
   Servermem->nodeInfo[nodnr].action = 0;

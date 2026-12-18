@@ -211,6 +211,7 @@ void Cmd_ChangeUser(void) {
   if(MaybeEditNumberChar(CATSTR(MSG_USER_LINES), &user->rader, 5, 0, 127)) { return; }
 
   if(CURRENT_USER->status>=Servermem->cfg->st.anv) {
+#ifdef NIKOM_AMIGA
     if(MaybeEditNumber(CATSTR(MSG_USER_READ), (int *)&user->read, 8, 0, INT_MAX)) { return; }
     if(MaybeEditNumber(CATSTR(MSG_USER_WRITTEN), (int *)&user->skrivit, 8, 0, INT_MAX)) { return; }
     if(MaybeEditNumber(CATSTR(MSG_USER_DL_FILES), (int *)&user->download, 8, 0, INT_MAX)) { return; }
@@ -218,6 +219,16 @@ void Cmd_ChangeUser(void) {
     if(MaybeEditNumber(CATSTR(MSG_USER_DL_BYTES), (int *)&user->downloadbytes, 8, 0, INT_MAX)) { return; }
     if(MaybeEditNumber(CATSTR(MSG_USER_UL_BYTES), (int *)&user->uploadbytes, 8, 0, INT_MAX)) { return; }
     if(MaybeEditNumber(CATSTR(MSG_USER_LOGINS), (int *)&user->loggin, 8, 0, INT_MAX)) { return; }
+#else
+    int tmpVal;
+    tmpVal = (int)user->read; if(MaybeEditNumber(CATSTR(MSG_USER_READ), &tmpVal, 8, 0, INT_MAX)) { return; } user->read = tmpVal;
+    tmpVal = (int)user->skrivit; if(MaybeEditNumber(CATSTR(MSG_USER_WRITTEN), &tmpVal, 8, 0, INT_MAX)) { return; } user->skrivit = tmpVal;
+    tmpVal = (int)user->download; if(MaybeEditNumber(CATSTR(MSG_USER_DL_FILES), &tmpVal, 8, 0, INT_MAX)) { return; } user->download = tmpVal;
+    tmpVal = (int)user->upload; if(MaybeEditNumber(CATSTR(MSG_USER_UL_FILES), &tmpVal, 8, 0, INT_MAX)) { return; } user->upload = tmpVal;
+    tmpVal = (int)user->downloadbytes; if(MaybeEditNumber(CATSTR(MSG_USER_DL_BYTES), &tmpVal, 8, 0, INT_MAX)) { return; } user->downloadbytes = tmpVal;
+    tmpVal = (int)user->uploadbytes; if(MaybeEditNumber(CATSTR(MSG_USER_UL_BYTES), &tmpVal, 8, 0, INT_MAX)) { return; } user->uploadbytes = tmpVal;
+    tmpVal = (int)user->loggin; if(MaybeEditNumber(CATSTR(MSG_USER_LOGINS), &tmpVal, 8, 0, INT_MAX)) { return; } user->loggin = tmpVal;
+#endif
   }
   if(GetYesOrNo("\r\n\n", CATSTR(MSG_COMMON_IS_CORRECT), NULL, NULL,
                 CATSTR(MSG_COMMON_YES), CATSTR(MSG_COMMON_NO), "\r\n\n",

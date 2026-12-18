@@ -1,4 +1,9 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/locale.h>
+#else
+#include "PlatformLocale.h"
+#endif
 #include "NiKomStr.h"
 #include "CatalogDefaults.h"
 

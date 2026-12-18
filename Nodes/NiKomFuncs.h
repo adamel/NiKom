@@ -1,6 +1,11 @@
 #include <stdio.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <devices/serial.h>
 #include <dos/dos.h>
+#else
+#include "PlatformDOS.h"
+#endif
 
 #include <NiKomStr.h>
 #include <NiKomNodeCommon.h>
@@ -21,6 +26,7 @@ long sendservermess(short, intptr_t);
 int initnode(int);
 void shutdownnode(int);
 void handleservermess(struct NiKMess *);
+struct Stack;
 
 /* Prototypes for functions defined in NiKFuncs.c */
 int countmote(int mote);

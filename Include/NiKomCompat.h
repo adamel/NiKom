@@ -73,6 +73,9 @@ int stcgfn(char *node, const char *name);
 # ifndef FALSE
 #  define FALSE 0
 # endif
+# ifndef EXEC_TYPES_H
+#  define EXEC_TYPES_H
+# endif
 typedef int8_t BYTE;
 typedef uint8_t UBYTE;
 typedef int16_t WORD;

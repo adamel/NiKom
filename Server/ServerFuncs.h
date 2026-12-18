@@ -5,6 +5,33 @@
 struct RexxMsg;
 #endif
 
+#ifdef NIKOM_DAEMON_EMBEDDED
+#define arearatt         nikhost_arearatt
+#define edit_list        nikhost_edit_list
+#define filinfo          nikhost_filinfo
+#define freeeditlist     nikhost_freeeditlist
+#define getmotnamn       nikhost_getmotnamn
+#define getmotpek        nikhost_getmotpek
+#define getusername      nikhost_getusername
+#define matchar          nikhost_matchar
+#define parsearea        nikhost_parsearea
+#define parsefil         nikhost_parsefil
+#define parsegrupp       nikhost_parsegrupp
+#define parsemot         nikhost_parsemot
+#define parsenamn        nikhost_parsenamn
+#define parsenyckel      nikhost_parsenyckel
+#define readtexthead     nikhost_readtexthead
+#define skapafil         nikhost_skapafil
+#define updatefile       nikhost_updatefile
+#define updatenextletter nikhost_updatenextletter
+#define userexists       nikhost_userexists
+#define usernamebuf      nikhost_usernamebuf
+#define valnamn          nikhost_valnamn
+#define writefiles       nikhost_writefiles
+#define writemeet        nikhost_writemeet
+#define writetexthead    nikhost_writetexthead
+#endif
+
 /* Prototypes for functions defined in NiKHost.c */
 void userinfo(struct RexxMsg *mess);
 void motesinfo(struct RexxMsg *mess);

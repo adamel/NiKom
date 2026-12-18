@@ -1,3 +1,5 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -6,6 +8,14 @@
 #include <proto/dos.h>
 #include <proto/rexxsyslib.h>
 #include <proto/utility.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "PlatformRexx.h"
+#include "PlatformSync.h"
+#include "NiKomList.h"
+#endif
 #include <time.h>
 #include <stdio.h>
 #ifdef __GNUC__
@@ -23,7 +33,8 @@
 #include "StringUtils.h"
 #include "CommandParser.h"
 #include "UserDataUtils.h"
-#include "ServermemUtils.h"
+#include "ServerMemUtils.h"
+#include "NiKomSerialize.h"
 
 extern struct System *Servermem;
 
@@ -93,7 +104,7 @@ int writefiles(int area)
 	nod = ((struct List *)&Servermem->areor[area].ar_list)->lh_Head;
 	while(nod->ln_Succ)
 	{
-		if(Write(fh,nod,sizeof(struct DiskFil)) != sizeof(struct DiskFil)) {
+		if(NiKomWriteDiskFil(fh,(struct DiskFil *)nod) != NIKOM_DISK_DISKFIL_SIZE) {
 			Close(fh);
 			ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 			return 3;
@@ -123,14 +134,14 @@ int updatefile(int area,struct Fil *fil)
 		return 1;
 	}
 
-	if(Seek(fh,fil->index * sizeof(struct DiskFil),OFFSET_BEGINNING)==-1)
+	if(Seek(fh,fil->index * NIKOM_DISK_DISKFIL_SIZE,OFFSET_BEGINNING)==-1)
 	{
 		ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 		Close(fh);
 		return 2;
 	}
 
-	if(Write(fh,fil,sizeof(struct DiskFil)) != sizeof(struct DiskFil))
+	if(NiKomWriteDiskFil(fh,(struct DiskFil *)fil) != NIKOM_DISK_DISKFIL_SIZE)
 	{
 		ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 		Close(fh);
@@ -420,12 +431,12 @@ void writemeet(struct Mote *motpek)
 		printf("\r\n\nKunde inte öppna Möten.dat\r\n");
 		return;
 	}
-	if(Seek(fh,motpek->nummer*sizeof(struct Mote),OFFSET_BEGINNING)==-1) {
+	if(Seek(fh,motpek->nummer*NIKOM_DISK_MOTE_SIZE,OFFSET_BEGINNING)==-1) {
 		printf("\r\n\nKunde inte söka i Moten.dat!\r\n\n");
 		Close(fh);
 		return;
 	}
-	if(Write(fh,(void *)motpek,sizeof(struct Mote))==-1) {
+	if(NiKomWriteMote(fh,motpek)==-1) {
 		printf("\r\n\nFel vid skrivandet av Möten.dat\r\n");
 	}
 	Close(fh);

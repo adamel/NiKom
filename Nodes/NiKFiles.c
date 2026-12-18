@@ -24,6 +24,7 @@
 #include <string.h>
 #include <time.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
 #include "NiKEditor.h"
@@ -62,7 +63,7 @@ int writefiles(int area)
 	nod = ((struct List *)&Servermem->areor[area].ar_list)->lh_Head;
 	while(nod->ln_Succ)
 	{
-		if(Write(fh,nod,sizeof(struct DiskFil)) != sizeof(struct DiskFil)) {
+		if(NiKomWriteDiskFil(fh, (const struct DiskFil *)nod) != NIKOM_DISK_DISKFIL_SIZE) {
 			Close(fh);
 			ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 			return 3;
@@ -92,14 +93,14 @@ int updatefile(int area,struct Fil *fil)
 		return 1;
 	}
 
-	if(Seek(fh,fil->index * sizeof(struct DiskFil),OFFSET_BEGINNING)==-1)
+	if(Seek(fh,fil->index * NIKOM_DISK_DISKFIL_SIZE,OFFSET_BEGINNING)==-1)
 	{
 		ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 		Close(fh);
 		return 2;
 	}
 
-	if(Write(fh,fil,sizeof(struct DiskFil)) != sizeof(struct DiskFil))
+	if(NiKomWriteDiskFil(fh, (const struct DiskFil *)fil) != NIKOM_DISK_DISKFIL_SIZE)
 	{
 		ReleaseSemaphore(&Servermem->semaphores[NIKSEM_FILEAREAS]);
 		Close(fh);
@@ -240,7 +241,7 @@ void Cmd_CreateArea(void) {
   }
   memcpy(&Servermem->areor[areaId], &tmpArea, sizeof(struct Area));
   NewList((struct List *)&Servermem->areor[areaId].ar_list);
-  if(Write(fh, Servermem->areor, sizeof(struct Area) * Servermem->info.areor) == -1) {
+  if(NiKomWriteAreaArray(fh, Servermem->areor, Servermem->info.areor) == -1) {
     LogEvent(SYSTEM_LOG, ERROR,
              "Error writing to Areor.dat when creating area.");
     DisplayInternalError();
@@ -456,14 +457,14 @@ void radarea(void) {
     NiKPermit();
     return;
   }
-  if(Seek(fh, areaId * sizeof(struct Area), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, areaId * NIKOM_DISK_AREA_SIZE, OFFSET_BEGINNING) == -1) {
     LogEvent(SYSTEM_LOG, ERROR, "Couldn't change position in Areor.dat");
     DisplayInternalError();
     Close(fh);
     NiKPermit();
     return;
   }
-  if(Write(fh, (void *)&Servermem->areor[areaId], sizeof(struct Area)) == -1) {
+  if(NiKomWriteArea(fh, &Servermem->areor[areaId]) == -1) {
     LogEvent(SYSTEM_LOG, ERROR, "Error writing Areor.dat");
     DisplayInternalError();
   }
@@ -583,13 +584,13 @@ int andraarea(void) {
 		NiKPermit();
 		return(0);
 	}
-	if(Seek(fh,arnr*sizeof(struct Area),OFFSET_BEGINNING)) {
+	if(Seek(fh,arnr * NIKOM_DISK_AREA_SIZE,OFFSET_BEGINNING)) {
 		puttekn("\r\nKunde inte söka i Areor.dat!\r\n",-1);
 		Close(fh);
 		NiKPermit();
 		return(0);
 	}
-	if(Write(fh,(void *)&Servermem->areor[arnr],sizeof(struct Area))==-1) puttekn("\r\n\nFel vid skrivandet av Möten.dat\r\n",-1);
+	if(NiKomWriteArea(fh, &Servermem->areor[arnr]) == -1) puttekn("\r\n\nFel vid skrivandet av Möten.dat\r\n",-1);
 	Close(fh);
 	NiKPermit();
 	return(0);

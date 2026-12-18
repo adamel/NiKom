@@ -10,6 +10,7 @@
 #include <math.h>
 #include <limits.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
 #include "NiKomLib.h"
@@ -620,7 +621,7 @@ int readtexthead(int textId, struct Header *head) {
     NiKPermit();
     return 1;
   }
-  if(Seek(fp, pos * sizeof(struct Header), OFFSET_BEGINNING) == -1L) {
+  if(Seek(fp, pos * NIKOM_DISK_HEADER_SIZE, OFFSET_BEGINNING) == -1L) {
     LogEvent(SYSTEM_LOG, ERROR,
              "Can't seek to position for text %d in %s.", textId, filename);
     DisplayInternalError();
@@ -628,7 +629,7 @@ int readtexthead(int textId, struct Header *head) {
     NiKPermit();
     return 1;
   }
-  if(!(Read(fp, (void *)head, sizeof(struct Header)))) {
+  if(!(NiKomReadHeader(fp, head))) {
     LogEvent(SYSTEM_LOG, ERROR,
              "Can't read text %d in %s.", textId, filename);
     DisplayInternalError();
@@ -656,7 +657,7 @@ int writetexthead(int textId, struct Header *head) {
     NiKPermit();
     return 1;
   }
-  if(Seek(fh, pos * sizeof(struct Header), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, pos * NIKOM_DISK_HEADER_SIZE, OFFSET_BEGINNING) == -1) {
     LogEvent(SYSTEM_LOG, ERROR,
              "Can't seek to position for text %d in %s.", textId, filename);
     DisplayInternalError();
@@ -664,7 +665,7 @@ int writetexthead(int textId, struct Header *head) {
     NiKPermit();
     return 1;
   }
-  if(Write(fh, (void *)head,sizeof(struct Header)) == -1) {
+  if(NiKomWriteHeader(fh, head) == -1) {
     LogEvent(SYSTEM_LOG, ERROR,
              "Can't write text %d in %s.", textId, filename);
     DisplayInternalError();
@@ -795,7 +796,7 @@ void writesenaste(void) {
     NiKPermit();
     return;
   }
-  if(Write(fh, (void *)Servermem->senaste, sizeof(struct Inloggning) * MAXSENASTE) == -1) {
+  if(NiKomWriteInloggningArray(fh, Servermem->senaste, MAXSENASTE) == -1) {
     LogEvent(SYSTEM_LOG, ERROR, "Couldn't write Senaste.dat.");
   }
   Close(fh);

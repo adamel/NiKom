@@ -19,6 +19,7 @@
 #endif
 #include <time.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
 #include "FidoMeet.h"
@@ -240,14 +241,14 @@ int writegrupp(int groupId, struct UserGroup *group) {
     DisplayInternalError();
     return 1;
   }
-  if(Seek(fh, groupId * sizeof(struct UserGroup), OFFSET_BEGINNING) == -1) {
+  if(Seek(fh, groupId * NIKOM_DISK_USERGROUP_SIZE, OFFSET_BEGINNING) == -1) {
     LogEvent(SYSTEM_LOG, ERROR, "Could not seek to position %d in Grupper.dat",
-             groupId * sizeof(struct UserGroup));
+             groupId * NIKOM_DISK_USERGROUP_SIZE);
     DisplayInternalError();
     Close(fh);
     return 1;
   }
-  if(Write(fh, (void *)group, sizeof(struct UserGroup)) == -1) {
+  if(NiKomWriteUserGroup(fh, group) == -1) {
     LogEvent(SYSTEM_LOG, ERROR, "Could not write to Grupper.dat");
     DisplayInternalError();
     Close(fh);

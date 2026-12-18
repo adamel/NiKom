@@ -23,6 +23,7 @@ PLATFORM_SRCS = \
 	Platform/PlatformSync.c \
 	Platform/PlatformLocale.c \
 	Platform/PlatformIPC.c \
+	Platform/PlatformCLI.c \
 	Platform/NiKomSerialize.c
 
 PLATFORM_OBJS = $(PLATFORM_SRCS:.c=.o)
@@ -111,11 +112,19 @@ EMBED_OBJDIR = Server/build-linux/embedded
 EMBED_SERVER_OBJS = $(patsubst Server/%.c,$(EMBED_OBJDIR)/%.o,$(SERVER_SRCS))
 NIKOMD_BIN = nikomd
 
-.PHONY: all platform util nikomlib nodes daemon clean
+INIT_OBJDIR = InitNiKom/build-linux
+INIT_BIN = $(INIT_OBJDIR)/InitNiKom
 
-all: platform util nikomlib nodes $(NIKOMD_BIN)
+SETNODE_OBJDIR = Tools/SetNodeState/build-linux
+SETNODE_BIN = $(SETNODE_OBJDIR)/SetNodeState
+
+.PHONY: all platform util nikomlib nodes daemon tools clean
+
+all: platform util nikomlib nodes $(NIKOMD_BIN) tools
 
 daemon: $(NIKOMD_BIN)
+
+tools: $(INIT_BIN) $(SETNODE_BIN)
 
 platform: $(PLATFORM_LIB)
 
@@ -185,6 +194,18 @@ $(EMBED_OBJDIR)/nikomd.o: Platform/nikomd.c | $(EMBED_OBJDIR)
 $(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
 	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) -Wl,--start-group $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) -Wl,--end-group -lm -o $@
 
+$(INIT_OBJDIR):
+	$(MKDIR_P) $(INIT_OBJDIR)
+
+$(INIT_BIN): InitNiKom/InitNiKom.c $(PLATFORM_LIB) | $(INIT_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) InitNiKom/InitNiKom.c $(PLATFORM_LIB) -o $@
+
+$(SETNODE_OBJDIR):
+	$(MKDIR_P) $(SETNODE_OBJDIR)
+
+$(SETNODE_BIN): Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) | $(SETNODE_OBJDIR)
+	$(CC) $(UTIL_CFLAGS) Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) -o $@
+
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB) $(NIKOMD_BIN)
-	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR)
+	$(RM) -r $(UTIL_OBJDIR) $(NIKOMLIB_OBJDIR) Server/build-linux $(NODES_OBJDIR) $(INIT_OBJDIR) $(SETNODE_OBJDIR)

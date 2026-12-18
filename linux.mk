@@ -12,6 +12,15 @@ DEFINES = -D_POSIX_C_SOURCE=200809L
 GIT_HASH ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 NIKVERSION_CFLAGS = $(if $(strip $(GIT_HASH)),-DNIKOM_GIT_HASH=\"$(strip $(GIT_HASH))\")
 
+HAVE_REGINA ?= 1
+ifeq ($(HAVE_REGINA),1)
+REXX_CFLAGS = -DNIKOM_HAVE_REGINA
+REXX_LIBS = -lregina
+else
+REXX_CFLAGS =
+REXX_LIBS =
+endif
+
 PLATFORM_CFLAGS = -std=gnu89 -pthread -Wall -Wextra -O2 $(DEFINES) $(INCLUDES)
 UTIL_CFLAGS = -std=gnu89 -pthread -fno-strict-aliasing -fsigned-char -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
 NIKOMLIB_CFLAGS = $(UTIL_CFLAGS) -funsigned-char -DNIKOMLIB=1 -INiKomLib
@@ -44,6 +53,7 @@ UTIL_SRCS = \
 	UtilLib/IntList.c \
 	UtilLib/Logging.c \
 	UtilLib/Notifications.c \
+	UtilLib/RexxUtils.c \
 	UtilLib/ServerMemUtils.c \
 	UtilLib/Stack.c \
 	UtilLib/StringUtils.c \
@@ -79,6 +89,9 @@ SERVER_SRCS = \
 	Server/Startup.c \
 	Server/Shutdown.c \
 	Server/NiKServer.c \
+	Server/NiKHost.c \
+	Server/NiKHost2.c \
+	Server/NiKHost3.c \
 	Server/NodeComm.c \
 	Server/NiKVersion.c
 
@@ -109,6 +122,7 @@ NODES_SRCS = \
 	Nodes/NiKFuncs4.c \
 	Nodes/NiKFuncs5.c \
 	Nodes/NiKFiles.c \
+	Nodes/NiKRexx.c \
 	Nodes/NiKVersion.c
 NODES_OBJS = $(patsubst Nodes/%.c,$(NODES_OBJDIR)/%.o,$(NODES_SRCS)) \
 	$(NODES_OBJDIR)/PlatformIO.o \
@@ -178,7 +192,6 @@ $(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o: Platform/PlatformNiKomLib.c | $(NIKOMLIB_
 
 
 
-
 $(NODES_OBJDIR):
 	$(MKDIR_P) $(NODES_OBJDIR)
 
@@ -203,12 +216,14 @@ $(EMBED_OBJDIR):
 $(EMBED_OBJDIR)/%.o: Server/%.c | $(EMBED_OBJDIR)
 	$(CC) $(UTIL_CFLAGS) -DNIKOM_DAEMON_EMBEDDED -IServer -c $< -o $@
 
+$(EMBED_OBJDIR)/PlatformRexx.o: Platform/PlatformRexx.c | $(EMBED_OBJDIR)
+	$(CC) $(PLATFORM_CFLAGS) $(REXX_CFLAGS) -c $< -o $@
 
 $(EMBED_OBJDIR)/nikomd.o: Platform/nikomd.c | $(EMBED_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
-$(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
-	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_SERVER_OBJS) -Wl,--start-group $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) -Wl,--end-group -lm -o $@
+$(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
+	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) -Wl,--start-group $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) -Wl,--end-group $(REXX_LIBS) -lm -o $@
 
 $(INIT_OBJDIR):
 	$(MKDIR_P) $(INIT_OBJDIR)

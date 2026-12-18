@@ -22,6 +22,8 @@
 #endif
 
 extern int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
+extern int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
+extern int32_t MatchPatternNoCase(const char *pat, const char *str);
 extern void handleRexxCommand(char *cmdName, struct RexxMsg *mess);
 extern void handlerexx(struct RexxMsg *mess);
 
@@ -73,6 +75,13 @@ int PlatformRexxRunScriptCLI(const char *amigaPath, const char *argStr,
   (void)ioFd;
   if (outRc != NULL) *outRc = 20;
   return -1;
+}
+
+int PlatformRexxTryRunDelete(const char *cmd, char **outBuf, size_t *outLen) {
+  (void)cmd;
+  if (outBuf != NULL) *outBuf = NULL;
+  if (outLen != NULL) *outLen = 0;
+  return 0;
 }
 
 #else /* NIKOM_HAVE_REGINA */
@@ -1147,6 +1156,186 @@ static int readHostMemory(unsigned long long *outTotal, unsigned long long *outA
   return haveTotal;
 }
 
+static void appendDynStr(char **buf, size_t *len, size_t *cap, const char *s) {
+  size_t slen;
+  if (buf == NULL || s == NULL) {
+    return;
+  }
+  slen = strlen(s);
+  if (*len + slen + 1 > *cap) {
+    size_t ncap = *cap ? *cap * 2 : 512;
+    char *nbuf;
+    while (ncap < *len + slen + 1) {
+      ncap *= 2;
+    }
+    nbuf = (char *)realloc(*buf, ncap);
+    if (nbuf == NULL) {
+      return;
+    }
+    *buf = nbuf;
+    *cap = ncap;
+  }
+  memcpy(*buf + *len, s, slen);
+  *len += slen;
+  (*buf)[*len] = '\0';
+}
+
+static int runAmigaDelete(char **args, int argCount, FILE *outFile,
+                          char **outBuf, size_t *outLen) {
+  int i, recursive = 0, quiet = 0, rc = 0;
+  size_t outCap = 0;
+
+  for (i = 1; i < argCount; i++) {
+    if (strcasecmp(args[i], "ALL") == 0) {
+      recursive = 1;
+    } else if (strcasecmp(args[i], "QUIET") == 0 ||
+               strcasecmp(args[i], "FORCE") == 0) {
+      quiet = 1;
+    }
+  }
+  for (i = 1; i < argCount; i++) {
+    const char *slash;
+    const char *colon;
+    const char *sep;
+    const char *leaf;
+    char patBuf[512];
+    int hasWild;
+
+    if (strcasecmp(args[i], "ALL") == 0 ||
+        strcasecmp(args[i], "QUIET") == 0 ||
+        strcasecmp(args[i], "FORCE") == 0) {
+      continue;
+    }
+    slash = strrchr(args[i], '/');
+    colon = strrchr(args[i], ':');
+    sep = (slash != NULL && (colon == NULL || slash > colon)) ? slash : colon;
+    leaf = (sep != NULL) ? sep + 1 : args[i];
+    hasWild = (ParsePatternNoCase(leaf, patBuf, (int32_t)sizeof(patBuf)) == 1);
+
+    if (hasWild) {
+      char dirAmiga[1024], dirRes[1024];
+      size_t dlen = (sep != NULL) ? (size_t)(sep - args[i] + 1) : 0;
+      DIR *dir;
+      struct dirent *ent;
+      int matched = 0;
+
+      if (dlen >= sizeof(dirAmiga)) {
+        if (!quiet) rc = 5;
+        continue;
+      }
+      if (dlen > 0) {
+        memcpy(dirAmiga, args[i], dlen);
+        dirAmiga[dlen] = '\0';
+      } else {
+        strcpy(dirAmiga, ".");
+      }
+      if (!NiKomResolvePath(dirAmiga, dirRes, sizeof(dirRes)) ||
+          (dir = opendir(dirRes)) == NULL) {
+        if (!quiet) rc = 5;
+        continue;
+      }
+      while ((ent = readdir(dir)) != NULL) {
+        char child[1280], msg[1400];
+        int ok;
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+          continue;
+        }
+        if (!MatchPatternNoCase(patBuf, ent->d_name)) {
+          continue;
+        }
+        matched = 1;
+        if (snprintf(child, sizeof(child), "%s/%s", dirRes, ent->d_name) >= (int)sizeof(child)) {
+          continue;
+        }
+        ok = recursive ? (removePathRecursive(child) == 0)
+                       : (unlink(child) == 0 || rmdir(child) == 0);
+        if (ok) {
+          if (!quiet) {
+            snprintf(msg, sizeof(msg), "   %s  Deleted\n", ent->d_name);
+            if (outFile != NULL) fputs(msg, outFile);
+            appendDynStr(outBuf, outLen, &outCap, msg);
+          }
+        } else if (!quiet) {
+          rc = 5;
+          snprintf(msg, sizeof(msg), "   %s  Not Deleted\n", ent->d_name);
+          if (outFile != NULL) fputs(msg, outFile);
+          appendDynStr(outBuf, outLen, &outCap, msg);
+        }
+      }
+      closedir(dir);
+      if (!matched && !quiet) {
+        rc = 5;
+      }
+    } else {
+      char resolved[1024], msg[1400];
+      int ok;
+      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved))) {
+        if (!quiet) rc = 5;
+        continue;
+      }
+      ok = recursive ? (removePathRecursive(resolved) == 0)
+                     : (unlink(resolved) == 0 || rmdir(resolved) == 0);
+      if (ok) {
+        if (!quiet) {
+          snprintf(msg, sizeof(msg), "   %s  Deleted\n", leaf);
+          if (outFile != NULL) fputs(msg, outFile);
+          appendDynStr(outBuf, outLen, &outCap, msg);
+        }
+      } else if (!quiet) {
+        rc = 5;
+      }
+    }
+  }
+  return rc;
+}
+
+int PlatformRexxTryRunDelete(const char *cmd, char **outBuf, size_t *outLen) {
+  char *cmdBuf;
+  char *rawTokens[MAX_CMD_ARGS];
+  char *args[MAX_CMD_ARGS];
+  int rawCount, argCount = 0, i;
+  const char *redirectPath = NULL;
+  FILE *outFile = NULL;
+  size_t len = 0;
+
+  if (outBuf != NULL) *outBuf = NULL;
+  if (outLen != NULL) *outLen = 0;
+  if (cmd == NULL) {
+    return 0;
+  }
+  cmdBuf = (char *)malloc(strlen(cmd) + 1);
+  if (cmdBuf == NULL) {
+    return 0;
+  }
+  strcpy(cmdBuf, cmd);
+  rawCount = tokenizeCommand(cmdBuf, rawTokens, MAX_CMD_ARGS);
+  for (i = 0; i < rawCount; i++) {
+    if (rawTokens[i][0] == '>') {
+      if (rawTokens[i][1] != '\0') {
+        redirectPath = &rawTokens[i][1];
+      } else if (i + 1 < rawCount) {
+        redirectPath = rawTokens[++i];
+      }
+    } else {
+      args[argCount++] = rawTokens[i];
+    }
+  }
+  if (argCount == 0 || strcasecmp(args[0], "delete") != 0) {
+    free(cmdBuf);
+    return 0;
+  }
+  if (redirectPath != NULL) {
+    outFile = openRedirectOut(redirectPath);
+    (void)runAmigaDelete(args, argCount, outFile, NULL, NULL);
+    if (outFile != NULL) fclose(outFile);
+  } else {
+    (void)runAmigaDelete(args, argCount, NULL, outBuf, &len);
+    if (outLen != NULL) *outLen = len;
+  }
+  free(cmdBuf);
+  return 1;
+}
+
 static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
                                           PRXSTRING retstr) {
   char *cmdBuf;
@@ -1186,36 +1375,10 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
   }
 
   if (strcasecmp(args[0], "delete") == 0) {
-    int recursive = 0;
-    int quiet = 0;
-    for (i = 1; i < argCount; i++) {
-      if (strcasecmp(args[i], "ALL") == 0) {
-        recursive = 1;
-      } else if (strcasecmp(args[i], "QUIET") == 0 ||
-                 strcasecmp(args[i], "FORCE") == 0) {
-        quiet = 1;
-      }
-    }
-    for (i = 1; i < argCount; i++) {
-      char resolved[1024];
-      if (strcasecmp(args[i], "ALL") == 0 ||
-          strcasecmp(args[i], "QUIET") == 0 ||
-          strcasecmp(args[i], "FORCE") == 0) {
-        continue;
-      }
-      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved))) {
-        if (!quiet) rc = 5;
-        continue;
-      }
-      if (recursive) {
-        if (removePathRecursive(resolved) != 0 && !quiet) {
-          rc = 5;
-        }
-      } else {
-        if (unlink(resolved) != 0 && rmdir(resolved) != 0 && !quiet) {
-          rc = 5;
-        }
-      }
+    FILE *out = openRedirectOut(redirectPath);
+    rc = runAmigaDelete(args, argCount, out, NULL, NULL);
+    if (out != NULL) {
+      fclose(out);
     }
   } else if (strcasecmp(args[0], "makedir") == 0) {
     for (i = 1; i < argCount; i++) {

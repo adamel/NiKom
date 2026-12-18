@@ -28,6 +28,7 @@
 #include "Logging.h"
 #include "NiKomFuncs.h"
 #include "PlatformIO.h"
+#include "PlatformRexx.h"
 #include "Terminal.h"
 
 extern NIKOM_TLS int inloggad;
@@ -84,6 +85,26 @@ void ExecFifo(char *command, int cooked) {
 
   if (command == NULL || command[0] == '\0') {
     return;
+  }
+
+  {
+    char *delOut = NULL;
+    size_t delLen = 0;
+    if (PlatformRexxTryRunDelete(command, &delOut, &delLen)) {
+      SendString("\n\n\r");
+      if (delOut != NULL && delLen > 0) {
+        size_t i;
+        for (i = 0; i < delLen; i++) {
+          if (delOut[i] == '\n') {
+            putstring("\r\n", 2, 0);
+          } else {
+            putstring(&delOut[i], 1, 0);
+          }
+        }
+      }
+      free(delOut);
+      return;
+    }
   }
 
   masterFd = openPtyMaster(slavePath, sizeof(slavePath));

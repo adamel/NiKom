@@ -1,0 +1,35 @@
+/* Zork (Infocom) door command
+N=ZORK
+#=600
+A=#
+*/
+
+parse arg nod person nr .
+nr = strip(nr)
+lang = upper(UserInfo(person, 'k'))
+
+if nr = '1' | nr = '2' | nr = '3' then do
+  if lang = 'ENGLISH' then
+    'setnodeaction Playing Zork' nr
+  else
+    'setnodeaction Spelar Zork' nr
+  zdir = '$NIKOM_ROOT/Users/' || (person % 100) || '/' || person || '/Zork'
+  'runfifo mkdir -p "' || zdir || '" && exec dfrotz -R "' || zdir || '" /usr/share/zork' || nr || '/zork' || nr || '.z3'
+  exit 0
+end
+
+'sendstring' '0d0a'x
+if lang = 'ENGLISH' then do
+  'sendstring The following Infocom games are currently available:' '0d0a0a'x
+  'sendstring Zork 1' '0d0a'x
+  'sendstring Zork 2' '0d0a'x
+  'sendstring Zork 3' '0d0a0a'x
+  'sendstring To play, enter the command Zork <nr>.' '0d0a'x
+end
+else do
+  'sendstring Följande infocom-spel finns för närvarande :' '0d0a0a'x
+  'sendstring Zork 1' '0d0a'x
+  'sendstring Zork 2' '0d0a'x
+  'sendstring Zork 3' '0d0a0a'x
+  'sendstring För att spela, ge kommandot Zork <nr>.' '0d0a'x
+end

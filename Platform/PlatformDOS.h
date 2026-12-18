@@ -56,12 +56,14 @@ void NiKomSetTmpDir(const char *dir);
 int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
 
 BPTR Open(const char *name, int32_t accessMode);
+BPTR OpenFromLock(BPTR lock);
 int32_t Close(BPTR fh);
 int32_t Read(BPTR fh, void *buffer, int32_t length);
 int32_t Write(BPTR fh, const void *buffer, int32_t length);
 int32_t Seek(BPTR fh, int32_t position, int32_t mode);
 char *FGets(BPTR fh, char *buf, uint32_t buflen);
 int32_t FPuts(BPTR fh, const char *str);
+int32_t FPutC(BPTR fh, int32_t ch);
 int32_t Flush(BPTR fh);
 
 int32_t DeleteFile(const char *name);
@@ -72,6 +74,7 @@ BPTR Lock(const char *name, int32_t accessMode);
 void UnLock(BPTR lock);
 int32_t Examine(BPTR lock, struct FileInfoBlock *fib);
 int32_t ExNext(BPTR lock, struct FileInfoBlock *fib);
+int32_t AddPart(char *dirname, const char *filename, uint32_t size);
 
 struct DateStamp *DateStamp(struct DateStamp *ds);
 void Delay(int32_t ticks);

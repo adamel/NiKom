@@ -426,6 +426,66 @@ int32_t ExNext(BPTR lock, struct FileInfoBlock *fib) {
   return DOSFALSE;
 }
 
+BPTR OpenFromLock(BPTR lock) {
+  struct PlatformLock *pl = (struct PlatformLock *)lock;
+  FILE *fp;
+
+  if(pl == NULL) {
+    g_lastIoErr = EINVAL;
+    return NULL;
+  }
+  fp = fopen(pl->path, "r+b");
+  if(fp == NULL) {
+    fp = fopen(pl->path, "rb");
+  }
+  if(fp == NULL) {
+    g_lastIoErr = (int32_t)errno;
+    return NULL;
+  }
+  UnLock(lock);
+  g_lastIoErr = 0;
+  return (BPTR)fp;
+}
+
+int32_t FPutC(BPTR fh, int32_t ch) {
+  int r;
+  if(fh == NULL) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  r = fputc((int)(ch & 0xFF), (FILE *)fh);
+  if(r == EOF) {
+    g_lastIoErr = (int32_t)errno;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)r;
+}
+
+int32_t AddPart(char *dirname, const char *filename, uint32_t size) {
+  size_t dlen, flen, need;
+  int needSep;
+
+  if(dirname == NULL || filename == NULL || size == 0) {
+    g_lastIoErr = EINVAL;
+    return DOSFALSE;
+  }
+  dlen = strlen(dirname);
+  flen = strlen(filename);
+  needSep = (dlen > 0 && dirname[dlen - 1] != '/' && dirname[dlen - 1] != ':');
+  need = dlen + (needSep ? 1U : 0U) + flen + 1U;
+  if(need > (size_t)size) {
+    g_lastIoErr = ENAMETOOLONG;
+    return DOSFALSE;
+  }
+  if(needSep) {
+    dirname[dlen++] = '/';
+  }
+  memcpy(dirname + dlen, filename, flen + 1U);
+  g_lastIoErr = 0;
+  return DOSTRUE;
+}
+
 struct DateStamp *DateStamp(struct DateStamp *ds) {
   if(ds == NULL) {
     return NULL;

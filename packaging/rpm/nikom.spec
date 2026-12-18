@@ -19,6 +19,7 @@ Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  flexcat
 BuildRequires:  gcc
 BuildRequires:  make
+BuildRequires:  regina-rexx-devel
 BuildRequires:  systemd-rpm-macros
 
 %{?systemd_ordering}

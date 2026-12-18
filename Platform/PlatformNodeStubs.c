@@ -12,12 +12,9 @@
  * on non-Amiga builds.
  */
 
-/* NiKTransfer.c (Phase 6) */
-NIKOM_TLS struct MinList tf_list;
+/* NiKTransfer.c (Phase 6: file-area download/upload UI) */
 int download(void) { return 0; }
 int upload(void) { return 0; }
-int recbinfile(char *dir) { (void)dir; return 0; }
-int sendbinfile(void) { return 0; }
 
 /* NiKOffline.c (Phase 6) */
 int grabtext(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }

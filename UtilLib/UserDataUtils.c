@@ -1,7 +1,13 @@
 #include <stdio.h>
 #include <string.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #include <proto/dos.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#endif
 #include "NiKomStr.h"
 #include "NiKomSerialize.h"
 #include "Logging.h"

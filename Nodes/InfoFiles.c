@@ -1,5 +1,8 @@
 #include <stdio.h>
 #include "NiKomStr.h"
+#ifndef NIKOM_AMIGA
+#include "PlatformString.h"
+#endif
 #include "Nodes.h"
 #include "Terminal.h"
 

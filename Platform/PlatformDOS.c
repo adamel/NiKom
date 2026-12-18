@@ -444,7 +444,14 @@ BPTR Lock(const char *name, int32_t accessMode) {
     g_lastIoErr = ENOMEM;
     return NULL;
   }
-  strncpy(lock->path, resolved, sizeof(lock->path) - 1);
+  {
+    size_t rlen = strlen(resolved);
+    if(rlen >= sizeof(lock->path)) {
+      rlen = sizeof(lock->path) - 1;
+    }
+    memcpy(lock->path, resolved, rlen);
+    lock->path[rlen] = '\0';
+  }
   g_lastIoErr = 0;
   return (BPTR)lock;
 }

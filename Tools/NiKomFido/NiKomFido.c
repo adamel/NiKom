@@ -1,11 +1,20 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <proto/exec.h>
+#else
+#include "PlatformCLI.h"
+#include "PlatformString.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef NIKOM_AMIGA
 #include "NiKomLib.h"
+#endif
 
+#ifdef NIKOM_AMIGA
 struct Library *NiKomBase;
 
 void printUsage(void) {
@@ -164,6 +173,65 @@ int main(int argc, char *argv[]) {
   CloseLibrary(NiKomBase);
   return ret;
 }
+#else /* !NIKOM_AMIGA */
+static void printUsage(void) {
+  printf("Usage: NiKomFido [--socket <path>] <command> [args]\n");
+  printf("  UpdateFido\n");
+  printf("  RescanConf <conf number>\n");
+  printf("  RescanAllConf\n");
+  printf("  RenumberConf <conf number> <new lowest text number>\n");
+  printf("  InitComments <conf number>\n");
+}
+
+int main(int argc, char *argv[]) {
+  char defaultSock[256];
+  const char *sockPath = NULL;
+  char cmd[256];
+  char resp[256];
+  int argi = 1;
+  int rc = 0;
+
+  if (argc >= 3 && strcmp(argv[1], "--socket") == 0) {
+    sockPath = argv[2];
+    argi = 3;
+  } else {
+    PlatformCLIDefaultSocketPath(defaultSock, sizeof(defaultSock));
+    sockPath = defaultSock;
+  }
+
+  if (argi >= argc) {
+    printUsage();
+    return 5;
+  }
+
+  if (stricmp(argv[argi], "UpdateFido") == 0) {
+    strcpy(cmd, "UPDATEFIDO");
+  } else if (stricmp(argv[argi], "RescanConf") == 0 && argi + 1 < argc) {
+    snprintf(cmd, sizeof(cmd), "RESCANCONF %d", atoi(argv[argi + 1]));
+  } else if (stricmp(argv[argi], "RescanAllConf") == 0) {
+    strcpy(cmd, "RESCANALLCONF");
+  } else if (stricmp(argv[argi], "RenumberConf") == 0 && argi + 2 < argc) {
+    snprintf(cmd, sizeof(cmd), "RENUMBERCONF %d %d",
+             atoi(argv[argi + 1]), atoi(argv[argi + 2]));
+  } else if (stricmp(argv[argi], "InitComments") == 0 && argi + 1 < argc) {
+    snprintf(cmd, sizeof(cmd), "INITCOMMENTS %d", atoi(argv[argi + 1]));
+  } else {
+    printUsage();
+    return 5;
+  }
+
+  if (!PlatformCLISendCommand(sockPath, cmd, resp, sizeof(resp))) {
+    printf("NiKServer is not running.\n");
+    return 10;
+  }
+
+  if (sscanf(resp, "OK %d", &rc) == 1) {
+    return rc == 0 ? 0 : 10;
+  }
+  printf("%s", resp);
+  return 10;
+}
+#endif /* NIKOM_AMIGA */
 
 
 

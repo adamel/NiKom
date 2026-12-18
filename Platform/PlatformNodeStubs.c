@@ -13,11 +13,8 @@
  */
 
 /* NiKTransfer.c */
-NIKOM_TLS struct MinList tf_list;
 int download(void) { return 0; }
 int upload(void) { return 0; }
-int recbinfile(char *dir) { (void)dir; return 0; }
-int sendbinfile(void) { return 0; }
 
 /* NiKOffline.c */
 int grabtext(int text, FILE *fpgrab) { (void)text; (void)fpgrab; return 0; }

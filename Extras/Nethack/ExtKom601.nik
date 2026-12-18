@@ -1,0 +1,22 @@
+/* NetHack door command
+N=NETHACK
+#=601
+*/
+
+parse arg nod person .
+lang = upper(UserInfo(person, 'k'))
+
+if lang = 'ENGLISH' then
+  'setnodeaction Playing NetHack'
+else
+  'setnodeaction Spelar NetHack'
+
+nhdir = '$NIKOM_ROOT/Nethack'
+setup = 'd="' || nhdir || '"; mkdir -p "$d/save"; '
+setup = setup || 'for f in nhdat symbols license; do [ -e "$d/$f" ] || ln -s "/usr/games/nethack/$f" "$d/$f"; done; '
+setup = setup || 'for f in perm record logfile xlogfile; do [ -e "$d/$f" ] || : > "$d/$f"; done; '
+setup = setup || '[ -e "$d/sysconf" ] || printf "WIZARDS=\nEXPLORERS=\nSHELLERS=\n" > "$d/sysconf"; '
+run = 'exec env TERM=xterm HOME="$d" SHELL=/bin/false HACKPAGER= PAGER= MAIL= NETHACKOPTIONS="!autopickup,color" /usr/games/nethack/nethack -d "$d" -u "user' || person || '"'
+
+'runfifo ' || setup || run
+exit 0

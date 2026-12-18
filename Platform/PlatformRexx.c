@@ -1,0 +1,1360 @@
+#include "PlatformRexx.h"
+
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#ifdef NIKOM_HAVE_REGINA
+#define INCL_RXSUBCOM
+#define INCL_RXFUNC
+#define INCL_RXSHV
+#include <rexxsaa.h>
+#endif
+
+extern int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
+extern void handleRexxCommand(char *cmdName, struct RexxMsg *mess);
+extern void handlerexx(struct RexxMsg *mess);
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define REXX_TLS _Thread_local
+#else
+#define REXX_TLS __thread
+#endif
+
+char *CreateArgstring(const char *string, size_t length) {
+  char *buf;
+  buf = (char *)malloc(length + 1);
+  if (buf == NULL) {
+    return NULL;
+  }
+  if (length > 0 && string != NULL) {
+    memcpy(buf, string, length);
+  }
+  buf[length] = '\0';
+  return buf;
+}
+
+void DeleteArgstring(char *argstring) {
+  free(argstring);
+}
+
+#ifndef NIKOM_HAVE_REGINA
+
+int PlatformRexxInit(void) {
+  return 0;
+}
+
+void PlatformRexxThreadCleanup(void) {
+}
+
+int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc) {
+  (void)amigaPath;
+  (void)argStr;
+  if (outRc != NULL) {
+    *outRc = 20;
+  }
+  return -1;
+}
+
+#else /* NIKOM_HAVE_REGINA */
+
+#define MAX_REXX_FILES 64
+#define MAX_CMD_ARGS   64
+
+struct RexxFileSlot {
+  int inUse;
+  int depth;
+  int eofFlag;
+  char logicalName[64];
+  FILE *fp;
+};
+
+static REXX_TLS struct RexxFileSlot g_rexxFiles[MAX_REXX_FILES];
+static REXX_TLS int g_rexxDepth = 0;
+
+static pthread_mutex_t g_hostRexxMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_rexxInitMutex = PTHREAD_MUTEX_INITIALIZER;
+static int g_haveSavedSigs = 0;
+static struct sigaction g_savedSigInt;
+static struct sigaction g_savedSigTerm;
+static struct sigaction g_savedSigHup;
+static struct sigaction g_savedSigPipe;
+static REXX_TLS int g_rexxInitialized = 0;
+
+static void restoreHostSignalsLocked(void) {
+  if (!g_haveSavedSigs) {
+    return;
+  }
+  sigaction(SIGINT, &g_savedSigInt, NULL);
+  sigaction(SIGTERM, &g_savedSigTerm, NULL);
+  sigaction(SIGHUP, &g_savedSigHup, NULL);
+  sigaction(SIGPIPE, &g_savedSigPipe, NULL);
+}
+
+static const char *g_serverRexxFuncs[] = {
+  "USERINFO",
+  "MEETINFO",
+  "CHGMEET",
+  "SYSINFO",
+  "NIKPARSE",
+  "LASTLOGIN",
+  "COMMANDINFO",
+  "FILEINFO",
+  "AREAINFO",
+  "CHGUSER",
+  "CREATEFILE",
+  "READCONFIG",
+  "NODEINFO",
+  "NEXTFILE",
+  "DELETEFILE",
+  "DELNIKFILE",
+  "CREATETEXT",
+  "TEXTINFO",
+  "NEXTUNREAD",
+  "CREATELETTER",
+  "MEETRIGHT",
+  "MEETMEMBER",
+  "CHGMEETRIGHT",
+  "CHGFILE",
+  "KEYINFO",
+  "GETDIR",
+  "DELOLDTEXTS",
+  "STATUSINFO",
+  "AREARIGHT",
+  "SYSSETTINGS",
+  "MOVEFILE",
+  "MARKTEXTREAD",
+  "MARKTEXTUNREAD",
+  "NEXTPATTERNFILE",
+  "CHECKUSERPASSWORD",
+  "SENDUSERMESSAGE",
+  NULL
+};
+
+static void setRxString(PRXSTRING target, const char *data, size_t len) {
+  if (len == 0) {
+    target->strlength = 0;
+    return;
+  }
+  if (len <= (size_t)RXAUTOBUFLEN && target->strptr != NULL) {
+    memcpy(target->strptr, data, len);
+    target->strlength = (ULONG)len;
+  } else {
+    char *mem = (char *)RexxAllocateMemory((ULONG)len);
+    if (mem != NULL) {
+      memcpy(mem, data, len);
+      target->strptr = mem;
+      target->strlength = (ULONG)len;
+    } else {
+      target->strlength = 0;
+    }
+  }
+}
+
+static void setRxCStr(PRXSTRING target, const char *str) {
+  if (str == NULL) {
+    target->strlength = 0;
+  } else {
+    setRxString(target, str, strlen(str));
+  }
+}
+
+static char *dupRxString(const RXSTRING *rx) {
+  char *buf;
+  if (rx == NULL || rx->strptr == NULL) {
+    return NULL;
+  }
+  buf = (char *)malloc((size_t)rx->strlength + 1);
+  if (buf == NULL) {
+    return NULL;
+  }
+  if (rx->strlength > 0) {
+    memcpy(buf, rx->strptr, (size_t)rx->strlength);
+  }
+  buf[rx->strlength] = '\0';
+  return buf;
+}
+
+static struct RexxFileSlot *findRexxFile(const char *name) {
+  int i;
+  struct RexxFileSlot *best = NULL;
+
+  for (i = 0; i < MAX_REXX_FILES; i++) {
+    if (g_rexxFiles[i].inUse && strcmp(g_rexxFiles[i].logicalName, name) == 0) {
+      if (best == NULL || g_rexxFiles[i].depth > best->depth) {
+        best = &g_rexxFiles[i];
+      }
+    }
+  }
+  return best;
+}
+
+static void closeRexxFilesAtDepth(int depth) {
+  int i;
+  for (i = 0; i < MAX_REXX_FILES; i++) {
+    if (g_rexxFiles[i].inUse && g_rexxFiles[i].depth == depth) {
+      if (g_rexxFiles[i].fp != NULL) {
+        fclose(g_rexxFiles[i].fp);
+      }
+      g_rexxFiles[i].fp = NULL;
+      g_rexxFiles[i].inUse = 0;
+      g_rexxFiles[i].depth = 0;
+      g_rexxFiles[i].eofFlag = 0;
+      g_rexxFiles[i].logicalName[0] = '\0';
+    }
+  }
+}
+
+static APIRET APIENTRY rexxBifOpen(PCSZ name, ULONG argc, PRXSTRING argv,
+                                   PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  char *path;
+  char *modeStr;
+  char resolved[1024];
+  const char *cMode = "rb";
+  int appendMode = 0;
+  int i, freeSlot = -1;
+  FILE *fp;
+
+  (void)name;
+  (void)queuename;
+  if (argc < 2 || argc > 3) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  path = dupRxString(&argv[1]);
+  modeStr = (argc >= 3 && argv[2].strptr != NULL) ? dupRxString(&argv[2]) : NULL;
+  if (logical == NULL || path == NULL) {
+    free(logical);
+    free(path);
+    free(modeStr);
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+
+  for (i = 0; i < MAX_REXX_FILES; i++) {
+    if (g_rexxFiles[i].inUse) {
+      if (g_rexxFiles[i].depth == g_rexxDepth &&
+          strcmp(g_rexxFiles[i].logicalName, logical) == 0) {
+        free(logical);
+        free(path);
+        free(modeStr);
+        setRxCStr(retstr, "0");
+        return RXFUNC_OK;
+      }
+    } else if (freeSlot < 0) {
+      freeSlot = i;
+    }
+  }
+
+  if (freeSlot < 0) {
+    free(logical);
+    free(path);
+    free(modeStr);
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+
+  if (modeStr != NULL && modeStr[0] != '\0') {
+    int ch = toupper((unsigned char)modeStr[0]);
+    if (ch == 'W') {
+      cMode = "wb";
+    } else if (ch == 'A') {
+      cMode = "ab+";
+      appendMode = 1;
+    } else if (ch == 'R') {
+      cMode = "rb";
+    } else {
+      free(logical);
+      free(path);
+      free(modeStr);
+      setRxCStr(retstr, "0");
+      return RXFUNC_OK;
+    }
+  }
+
+  if (!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    free(logical);
+    free(path);
+    free(modeStr);
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+
+  fp = fopen(resolved, cMode);
+  if (fp == NULL) {
+    free(logical);
+    free(path);
+    free(modeStr);
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  if (appendMode) {
+    fseek(fp, 0L, SEEK_END);
+  }
+
+  g_rexxFiles[freeSlot].inUse = 1;
+  g_rexxFiles[freeSlot].depth = g_rexxDepth;
+  g_rexxFiles[freeSlot].eofFlag = 0;
+  strncpy(g_rexxFiles[freeSlot].logicalName, logical,
+          sizeof(g_rexxFiles[freeSlot].logicalName) - 1);
+  g_rexxFiles[freeSlot].logicalName[sizeof(g_rexxFiles[freeSlot].logicalName) - 1] = '\0';
+  g_rexxFiles[freeSlot].fp = fp;
+
+  free(logical);
+  free(path);
+  free(modeStr);
+  setRxCStr(retstr, "1");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifClose(PCSZ name, ULONG argc, PRXSTRING argv,
+                                    PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  if (slot->fp != NULL) {
+    fclose(slot->fp);
+  }
+  slot->fp = NULL;
+  slot->inUse = 0;
+  slot->depth = 0;
+  slot->eofFlag = 0;
+  slot->logicalName[0] = '\0';
+  setRxCStr(retstr, "1");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifReadLn(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+  size_t cap = 256, len = 0;
+  char *buf;
+  int ch;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL || slot->fp == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+
+  buf = (char *)malloc(cap);
+  if (buf == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+
+  for (;;) {
+    ch = fgetc(slot->fp);
+    if (ch == EOF) {
+      slot->eofFlag = 1;
+      break;
+    }
+    if (ch == '\n') {
+      break;
+    }
+    if (len + 1 >= cap) {
+      char *nbuf;
+      cap *= 2;
+      nbuf = (char *)realloc(buf, cap);
+      if (nbuf == NULL) {
+        break;
+      }
+      buf = nbuf;
+    }
+    buf[len++] = (char)ch;
+  }
+  if (len > 0 && buf[len - 1] == '\r') {
+    len--;
+  }
+  setRxString(retstr, buf, len);
+  free(buf);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifWriteLn(PCSZ name, ULONG argc, PRXSTRING argv,
+                                      PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+  size_t written = 0;
+  char numBuf[32];
+
+  (void)name;
+  (void)queuename;
+  if (argc < 1 || argc > 2) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL || slot->fp == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  if (argc >= 2 && argv[1].strptr != NULL && argv[1].strlength > 0) {
+    written = fwrite(argv[1].strptr, 1, (size_t)argv[1].strlength, slot->fp);
+  }
+  if (fputc('\n', slot->fp) != EOF) {
+    written++;
+  }
+  fflush(slot->fp);
+  sprintf(numBuf, "%lu", (unsigned long)written);
+  setRxCStr(retstr, numBuf);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifReadCh(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+  long count = 1;
+  char *buf;
+  size_t nread;
+
+  (void)name;
+  (void)queuename;
+  if (argc < 1 || argc > 2) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL || slot->fp == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+  if (argc >= 2 && argv[1].strptr != NULL) {
+    char *cntStr = dupRxString(&argv[1]);
+    if (cntStr != NULL) {
+      count = atol(cntStr);
+      free(cntStr);
+    }
+  }
+  if (count <= 0) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+  if (count > 65535L) {
+    count = 65535L;
+  }
+  buf = (char *)malloc((size_t)count);
+  if (buf == NULL) {
+    setRxString(retstr, "", 0);
+    return RXFUNC_OK;
+  }
+  nread = fread(buf, 1, (size_t)count, slot->fp);
+  if ((long)nread < count && feof(slot->fp)) {
+    slot->eofFlag = 1;
+  }
+  setRxString(retstr, buf, nread);
+  free(buf);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifWriteCh(PCSZ name, ULONG argc, PRXSTRING argv,
+                                      PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+  size_t written = 0;
+  char numBuf[32];
+
+  (void)name;
+  (void)queuename;
+  if (argc != 2) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL || slot->fp == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  if (argv[1].strptr != NULL && argv[1].strlength > 0) {
+    written = fwrite(argv[1].strptr, 1, (size_t)argv[1].strlength, slot->fp);
+  }
+  fflush(slot->fp);
+  sprintf(numBuf, "%lu", (unsigned long)written);
+  setRxCStr(retstr, numBuf);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifEof(PCSZ name, ULONG argc, PRXSTRING argv,
+                                  PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  struct RexxFileSlot *slot;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  if (logical == NULL) {
+    setRxCStr(retstr, "1");
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  free(logical);
+  if (slot == NULL || slot->fp == NULL || slot->eofFlag) {
+    setRxCStr(retstr, "1");
+  } else {
+    setRxCStr(retstr, "0");
+  }
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifSeek(PCSZ name, ULONG argc, PRXSTRING argv,
+                                   PCSZ queuename, PRXSTRING retstr) {
+  char *logical;
+  char *offStr;
+  char *anchorStr;
+  struct RexxFileSlot *slot;
+  long offset;
+  int whence = SEEK_CUR;
+  long pos;
+  char numBuf[32];
+
+  (void)name;
+  (void)queuename;
+  if (argc < 2 || argc > 3) {
+    return 40;
+  }
+  logical = dupRxString(&argv[0]);
+  offStr = dupRxString(&argv[1]);
+  anchorStr = (argc >= 3 && argv[2].strptr != NULL) ? dupRxString(&argv[2]) : NULL;
+  if (logical == NULL || offStr == NULL) {
+    free(logical);
+    free(offStr);
+    free(anchorStr);
+    setRxCStr(retstr, "-1");
+    return RXFUNC_OK;
+  }
+  slot = findRexxFile(logical);
+  offset = atol(offStr);
+  if (anchorStr != NULL && anchorStr[0] != '\0') {
+    int ch = toupper((unsigned char)anchorStr[0]);
+    if (ch == 'B') {
+      whence = SEEK_SET;
+    } else if (ch == 'E') {
+      whence = SEEK_END;
+    } else {
+      whence = SEEK_CUR;
+    }
+  }
+  free(logical);
+  free(offStr);
+  free(anchorStr);
+
+  if (slot == NULL || slot->fp == NULL) {
+    setRxCStr(retstr, "-1");
+    return RXFUNC_OK;
+  }
+  clearerr(slot->fp);
+  slot->eofFlag = 0;
+  if (fseek(slot->fp, offset, whence) != 0) {
+    setRxCStr(retstr, "-1");
+    return RXFUNC_OK;
+  }
+  pos = ftell(slot->fp);
+  sprintf(numBuf, "%ld", pos);
+  setRxCStr(retstr, numBuf);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifExists(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  char *path;
+  char resolved[1024];
+  struct stat st;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  path = dupRxString(&argv[0]);
+  if (path == NULL) {
+    setRxCStr(retstr, "0");
+    return RXFUNC_OK;
+  }
+  if (NiKomResolvePath(path, resolved, sizeof(resolved)) &&
+      stat(resolved, &st) == 0) {
+    setRxCStr(retstr, "1");
+  } else {
+    setRxCStr(retstr, "0");
+  }
+  free(path);
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifDelete(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  char *path;
+  char resolved[1024];
+  int ok = 0;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  path = dupRxString(&argv[0]);
+  if (path != NULL && NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    if (unlink(resolved) == 0 || rmdir(resolved) == 0) {
+      ok = 1;
+    }
+  }
+  free(path);
+  setRxCStr(retstr, ok ? "1" : "0");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifRename(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  char *oldPath;
+  char *newPath;
+  char oldRes[1024];
+  char newRes[1024];
+  int ok = 0;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 2) {
+    return 40;
+  }
+  oldPath = dupRxString(&argv[0]);
+  newPath = dupRxString(&argv[1]);
+  if (oldPath != NULL && newPath != NULL &&
+      NiKomResolvePath(oldPath, oldRes, sizeof(oldRes)) &&
+      NiKomResolvePath(newPath, newRes, sizeof(newRes))) {
+    if (rename(oldRes, newRes) == 0) {
+      ok = 1;
+    }
+  }
+  free(oldPath);
+  free(newPath);
+  setRxCStr(retstr, ok ? "1" : "0");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifMakeDir(PCSZ name, ULONG argc, PRXSTRING argv,
+                                      PCSZ queuename, PRXSTRING retstr) {
+  char *path;
+  char resolved[1024];
+  int ok = 0;
+
+  (void)name;
+  (void)queuename;
+  if (argc != 1) {
+    return 40;
+  }
+  path = dupRxString(&argv[0]);
+  if (path != NULL && NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    if (mkdir(resolved, 0755) == 0) {
+      ok = 1;
+    }
+  }
+  free(path);
+  setRxCStr(retstr, ok ? "1" : "0");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY nikomServerFunc(PCSZ name, ULONG argc, PRXSTRING argv,
+                                       PCSZ queuename, PRXSTRING retstr) {
+  struct RexxMsg mess;
+  char arg0[64];
+  char *argCopies[15];
+  ULONG i, nArgs;
+  size_t j;
+
+  (void)queuename;
+  memset(&mess, 0, sizeof(mess));
+  memset(argCopies, 0, sizeof(argCopies));
+
+  for (j = 0; j < sizeof(arg0) - 1 && name[j] != '\0'; j++) {
+    arg0[j] = (char)toupper((unsigned char)name[j]);
+  }
+  arg0[j] = '\0';
+
+  mess.rm_Action = RXFUNC | RXFF_RESULT;
+  mess.rm_Args[0] = arg0;
+
+  nArgs = (argc > 15) ? 15 : argc;
+  for (i = 0; i < nArgs; i++) {
+    if (argv[i].strptr != NULL) {
+      argCopies[i] = dupRxString(&argv[i]);
+      mess.rm_Args[i + 1] = argCopies[i];
+    }
+  }
+
+  pthread_mutex_lock(&g_hostRexxMutex);
+  handlerexx(&mess);
+  pthread_mutex_unlock(&g_hostRexxMutex);
+
+  for (i = 0; i < nArgs; i++) {
+    free(argCopies[i]);
+  }
+
+  if (mess.rm_Result1 != 0) {
+    return 40;
+  }
+  if (mess.rm_Result2 != 0) {
+    const char *res = (const char *)mess.rm_Result2;
+    setRxString(retstr, res, strlen(res));
+    DeleteArgstring((char *)mess.rm_Result2);
+  } else {
+    setRxString(retstr, "", 0);
+  }
+  return RXFUNC_OK;
+}
+
+static void setRexxResultVar(const char *value) {
+  SHVBLOCK shv;
+  static char varName[] = "RESULT";
+
+  memset(&shv, 0, sizeof(shv));
+  shv.shvname.strptr = varName;
+  shv.shvname.strlength = 6;
+  shv.shvnamelen = 6;
+
+  if (value != NULL) {
+    shv.shvcode = RXSHV_SYSET;
+    shv.shvvalue.strptr = (char *)value;
+    shv.shvvalue.strlength = (ULONG)strlen(value);
+    shv.shvvaluelen = shv.shvvalue.strlength;
+  } else {
+    shv.shvcode = RXSHV_SYDRO;
+  }
+  RexxVariablePool(&shv);
+}
+
+static APIRET APIENTRY nikomNodeSubcom(PRXSTRING command, PUSHORT flags,
+                                       PRXSTRING retstr) {
+  char *cmdBuf;
+  struct RexxMsg mess;
+  char rcBuf[32];
+
+  cmdBuf = dupRxString(command);
+  if (cmdBuf == NULL) {
+    *flags = RXSUBCOM_FAILURE;
+    setRxCStr(retstr, "20");
+    return RXSUBCOM_OK;
+  }
+
+  memset(&mess, 0, sizeof(mess));
+  mess.rm_Action = RXCOMM | RXFF_RESULT;
+  mess.rm_Args[0] = cmdBuf;
+
+  handleRexxCommand(cmdBuf, &mess);
+  free(cmdBuf);
+
+  if (mess.rm_Result2 != 0) {
+    char *resStr = (char *)mess.rm_Result2;
+    setRexxResultVar(resStr);
+    DeleteArgstring(resStr);
+  } else {
+    setRexxResultVar(NULL);
+  }
+
+  sprintf(rcBuf, "%ld", (long)mess.rm_Result1);
+  setRxCStr(retstr, rcBuf);
+  *flags = (mess.rm_Result1 != 0) ? RXSUBCOM_ERROR : RXSUBCOM_OK;
+  return RXSUBCOM_OK;
+}
+
+static int removePathRecursive(const char *path) {
+  struct stat st;
+  if (path == NULL || path[0] == '\0' || strcmp(path, "/") == 0) {
+    return -1;
+  }
+  if (lstat(path, &st) != 0) {
+    return -1;
+  }
+  if (S_ISDIR(st.st_mode)) {
+    DIR *dir = opendir(path);
+    struct dirent *ent;
+    if (dir == NULL) {
+      return -1;
+    }
+    while ((ent = readdir(dir)) != NULL) {
+      char child[1024];
+      if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+        continue;
+      }
+      if (snprintf(child, sizeof(child), "%s/%s", path, ent->d_name) < (int)sizeof(child)) {
+        removePathRecursive(child);
+      }
+    }
+    closedir(dir);
+    return rmdir(path);
+  }
+  return unlink(path);
+}
+
+static int moveFilePath(const char *src, const char *dst) {
+  struct stat st;
+  char dstPath[1024];
+  const char *target = dst;
+
+  if (stat(dst, &st) == 0 && S_ISDIR(st.st_mode)) {
+    const char *base = strrchr(src, '/');
+    base = (base != NULL) ? base + 1 : src;
+    if (snprintf(dstPath, sizeof(dstPath), "%s/%s", dst, base) >= (int)sizeof(dstPath)) {
+      return -1;
+    }
+    target = dstPath;
+  }
+  if (rename(src, target) == 0) {
+    return 0;
+  }
+  if (errno == EXDEV) {
+    FILE *in = fopen(src, "rb");
+    FILE *out;
+    char buf[4096];
+    size_t n;
+    if (in == NULL) {
+      return -1;
+    }
+    out = fopen(target, "wb");
+    if (out == NULL) {
+      fclose(in);
+      return -1;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+      if (fwrite(buf, 1, n, out) != n) {
+        fclose(in);
+        fclose(out);
+        unlink(target);
+        return -1;
+      }
+    }
+    fclose(in);
+    if (fclose(out) != 0) {
+      unlink(target);
+      return -1;
+    }
+    return unlink(src);
+  }
+  return -1;
+}
+
+static int tokenizeCommand(char *line, char **tokens, int maxTokens) {
+  int count = 0;
+  char *p = line;
+
+  while (*p != '\0' && count < maxTokens) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+      p++;
+    }
+    if (*p == '\0') {
+      break;
+    }
+    if (*p == '"' || *p == '\'') {
+      char q = *p++;
+      tokens[count++] = p;
+      while (*p != '\0' && *p != q) {
+        p++;
+      }
+      if (*p == q) {
+        *p++ = '\0';
+      }
+    } else {
+      tokens[count++] = p;
+      while (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+        p++;
+      }
+      if (*p != '\0') {
+        *p++ = '\0';
+      }
+    }
+  }
+  return count;
+}
+
+static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
+                                          PRXSTRING retstr) {
+  char *cmdBuf;
+  char *rawTokens[MAX_CMD_ARGS];
+  char *args[MAX_CMD_ARGS];
+  int rawCount, argCount = 0;
+  int i;
+  const char *redirectPath = NULL;
+  int rc = 0;
+  char rcBuf[32];
+
+  cmdBuf = dupRxString(command);
+  if (cmdBuf == NULL) {
+    *flags = RXSUBCOM_FAILURE;
+    setRxCStr(retstr, "20");
+    return RXSUBCOM_OK;
+  }
+
+  rawCount = tokenizeCommand(cmdBuf, rawTokens, MAX_CMD_ARGS);
+  for (i = 0; i < rawCount; i++) {
+    if (rawTokens[i][0] == '>') {
+      if (rawTokens[i][1] != '\0') {
+        redirectPath = &rawTokens[i][1];
+      } else if (i + 1 < rawCount) {
+        redirectPath = rawTokens[++i];
+      }
+    } else {
+      args[argCount++] = rawTokens[i];
+    }
+  }
+
+  if (argCount == 0) {
+    free(cmdBuf);
+    *flags = RXSUBCOM_OK;
+    setRxCStr(retstr, "0");
+    return RXSUBCOM_OK;
+  }
+
+  if (strcasecmp(args[0], "delete") == 0) {
+    int recursive = 0;
+    int quiet = 0;
+    for (i = 1; i < argCount; i++) {
+      if (strcasecmp(args[i], "ALL") == 0) {
+        recursive = 1;
+      } else if (strcasecmp(args[i], "QUIET") == 0 ||
+                 strcasecmp(args[i], "FORCE") == 0) {
+        quiet = 1;
+      }
+    }
+    for (i = 1; i < argCount; i++) {
+      char resolved[1024];
+      if (strcasecmp(args[i], "ALL") == 0 ||
+          strcasecmp(args[i], "QUIET") == 0 ||
+          strcasecmp(args[i], "FORCE") == 0) {
+        continue;
+      }
+      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved))) {
+        if (!quiet) rc = 5;
+        continue;
+      }
+      if (recursive) {
+        if (removePathRecursive(resolved) != 0 && !quiet) {
+          rc = 5;
+        }
+      } else {
+        if (unlink(resolved) != 0 && rmdir(resolved) != 0 && !quiet) {
+          rc = 5;
+        }
+      }
+    }
+  } else if (strcasecmp(args[0], "makedir") == 0) {
+    for (i = 1; i < argCount; i++) {
+      char resolved[1024];
+      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved)) ||
+          (mkdir(resolved, 0755) != 0 && errno != EEXIST)) {
+        rc = 10;
+      }
+    }
+  } else if (strcasecmp(args[0], "rename") == 0 ||
+             strcasecmp(args[0], "move") == 0) {
+    char srcRes[1024], dstRes[1024];
+    if (argCount < 3 ||
+        !NiKomResolvePath(args[1], srcRes, sizeof(srcRes)) ||
+        !NiKomResolvePath(args[2], dstRes, sizeof(dstRes)) ||
+        moveFilePath(srcRes, dstRes) != 0) {
+      rc = 10;
+    }
+  } else if (strcasecmp(args[0], "list") == 0) {
+    const char *dirArg = NULL;
+    char dirRes[1024];
+    DIR *dir;
+    FILE *out = NULL;
+    for (i = 1; i < argCount; i++) {
+      if (strcasecmp(args[i], "NOHEAD") == 0 ||
+          strcasecmp(args[i], "QUICK") == 0 ||
+          strcasecmp(args[i], "FILES") == 0) {
+        continue;
+      }
+      if (dirArg == NULL) {
+        dirArg = args[i];
+      }
+    }
+    if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0) {
+      char redRes[1024];
+      if (NiKomResolvePath(redirectPath, redRes, sizeof(redRes))) {
+        out = fopen(redRes, "w");
+      }
+    }
+    if (dirArg != NULL && NiKomResolvePath(dirArg, dirRes, sizeof(dirRes)) &&
+        (dir = opendir(dirRes)) != NULL) {
+      struct dirent *ent;
+      while ((ent = readdir(dir)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+          continue;
+        }
+        if (out != NULL) {
+          struct stat st;
+          char full[1024];
+          long sz = 0;
+          if (snprintf(full, sizeof(full), "%s/%s", dirRes, ent->d_name) < (int)sizeof(full) &&
+              stat(full, &st) == 0) {
+            sz = (long)st.st_size;
+          }
+          fprintf(out, "%-24s %8ld\n", ent->d_name, sz);
+        }
+      }
+      closedir(dir);
+    } else {
+      rc = 10;
+    }
+    if (out != NULL) {
+      fclose(out);
+    }
+  } else {
+    rc = 20;
+  }
+
+  free(cmdBuf);
+  sprintf(rcBuf, "%d", rc);
+  setRxCStr(retstr, rcBuf);
+  *flags = (rc >= 20) ? RXSUBCOM_FAILURE :
+           (rc != 0)  ? RXSUBCOM_ERROR : RXSUBCOM_OK;
+  return RXSUBCOM_OK;
+}
+
+static int isRexxIdentChar(int ch) {
+  return isalnum((unsigned char)ch) || ch == '_' || ch == '.' ||
+         ch == '!' || ch == '?' || ch == '@' || ch == '#' || ch == '$';
+}
+
+/*
+ * Prepend Regina ARexx compatibility options and rewrite Amiga ARexx
+ * "CALL Func(a, b)" syntax to standard REXX "CALL Func a, b " outside
+ * string literals and nested comments.
+ */
+static char *preprocessArexxSource(const char *src, size_t srcLen, size_t *outLen) {
+  static const char prefix[] = "/* NiKom */ options arexx_bifs arexx_semantics;\n";
+  size_t prefixLen = sizeof(prefix) - 1;
+  char *out;
+  size_t i, len;
+  int commentDepth = 0;
+  char quote = 0;
+
+  len = prefixLen + srcLen;
+  out = (char *)malloc(len + 1);
+  if (out == NULL) {
+    return NULL;
+  }
+  memcpy(out, prefix, prefixLen);
+  memcpy(out + prefixLen, src, srcLen);
+  out[len] = '\0';
+
+  for (i = prefixLen; i < len; i++) {
+    char c = out[i];
+    if (commentDepth > 0) {
+      if (c == '/' && i + 1 < len && out[i + 1] == '*') {
+        commentDepth++;
+        i++;
+      } else if (c == '*' && i + 1 < len && out[i + 1] == '/') {
+        commentDepth--;
+        i++;
+      }
+      continue;
+    }
+    if (quote != 0) {
+      if (c == quote) {
+        if (i + 1 < len && out[i + 1] == quote) {
+          i++;
+        } else {
+          quote = 0;
+        }
+      }
+      continue;
+    }
+    if (c == '/' && i + 1 < len && out[i + 1] == '*') {
+      commentDepth = 1;
+      i++;
+      continue;
+    }
+    if (c == '\'' || c == '"') {
+      quote = c;
+      continue;
+    }
+    if ((c == 'a' || c == 'A') && i + 7 < len &&
+        (i == prefixLen || !isRexxIdentChar((unsigned char)out[i - 1])) &&
+        strncasecmp(&out[i], "address", 7) == 0 &&
+        (out[i + 7] == ' ' || out[i + 7] == '\t')) {
+      size_t p = i + 7;
+      while (p < len && (out[p] == ' ' || out[p] == '\t')) {
+        p++;
+      }
+      if (p < len && (out[p] == '\'' || out[p] == '"')) {
+        char q = out[p];
+        if (p + 8 < len && strncasecmp(&out[p + 1], "command", 7) == 0 &&
+            out[p + 8] == q) {
+          memcpy(&out[p + 1], "NIK_CMD", 7);
+        }
+      } else if (p + 7 <= len && strncasecmp(&out[p], "command", 7) == 0 &&
+                 (p + 7 == len || !isRexxIdentChar((unsigned char)out[p + 7]))) {
+        memcpy(&out[p], "NIK_CMD", 7);
+      }
+    }
+    if ((c == 'c' || c == 'C') && i + 4 < len &&
+        (i == prefixLen || !isRexxIdentChar((unsigned char)out[i - 1])) &&
+        strncasecmp(&out[i], "call", 4) == 0 &&
+        (out[i + 4] == ' ' || out[i + 4] == '\t')) {
+      size_t p = i + 4;
+      size_t identStart;
+      while (p < len && (out[p] == ' ' || out[p] == '\t')) {
+        p++;
+      }
+      identStart = p;
+      while (p < len && isRexxIdentChar((unsigned char)out[p])) {
+        p++;
+      }
+      if (p > identStart && p < len && out[p] == '(') {
+        size_t openPos = p;
+        int parenDepth = 1;
+        int innerComment = 0;
+        char innerQuote = 0;
+        size_t q;
+        for (q = openPos + 1; q < len && parenDepth > 0; q++) {
+          char ch = out[q];
+          if (innerComment > 0) {
+            if (ch == '/' && q + 1 < len && out[q + 1] == '*') {
+              innerComment++;
+              q++;
+            } else if (ch == '*' && q + 1 < len && out[q + 1] == '/') {
+              innerComment--;
+              q++;
+            }
+            continue;
+          }
+          if (innerQuote != 0) {
+            if (ch == innerQuote) {
+              if (q + 1 < len && out[q + 1] == innerQuote) {
+                q++;
+              } else {
+                innerQuote = 0;
+              }
+            }
+            continue;
+          }
+          if (ch == '/' && q + 1 < len && out[q + 1] == '*') {
+            innerComment = 1;
+            q++;
+          } else if (ch == '\'' || ch == '"') {
+            innerQuote = ch;
+          } else if (ch == '(') {
+            parenDepth++;
+          } else if (ch == ')') {
+            parenDepth--;
+            if (parenDepth == 0) {
+              out[openPos] = ' ';
+              out[q] = ' ';
+            }
+          }
+        }
+      }
+    }
+  }
+
+  *outLen = len;
+  return out;
+}
+
+int PlatformRexxInit(void) {
+  int i;
+
+  if (g_rexxInitialized) {
+    return 1;
+  }
+
+  pthread_mutex_lock(&g_rexxInitMutex);
+  if (!g_haveSavedSigs) {
+    sigaction(SIGINT, NULL, &g_savedSigInt);
+    sigaction(SIGTERM, NULL, &g_savedSigTerm);
+    sigaction(SIGHUP, NULL, &g_savedSigHup);
+    sigaction(SIGPIPE, NULL, &g_savedSigPipe);
+    g_haveSavedSigs = 1;
+  }
+
+  RexxRegisterSubcomExe("NIKOMNODE", nikomNodeSubcom, NULL);
+  RexxRegisterSubcomExe("NIK_CMD", nikomCommandSubcom, NULL);
+
+  RexxRegisterFunctionExe("OPEN", rexxBifOpen);
+  RexxRegisterFunctionExe("CLOSE", rexxBifClose);
+  RexxRegisterFunctionExe("READLN", rexxBifReadLn);
+  RexxRegisterFunctionExe("WRITELN", rexxBifWriteLn);
+  RexxRegisterFunctionExe("READCH", rexxBifReadCh);
+  RexxRegisterFunctionExe("WRITECH", rexxBifWriteCh);
+  RexxRegisterFunctionExe("EOF", rexxBifEof);
+  RexxRegisterFunctionExe("SEEK", rexxBifSeek);
+  RexxRegisterFunctionExe("EXISTS", rexxBifExists);
+  RexxRegisterFunctionExe("DELETE", rexxBifDelete);
+  RexxRegisterFunctionExe("RENAME", rexxBifRename);
+  RexxRegisterFunctionExe("MAKEDIR", rexxBifMakeDir);
+
+  for (i = 0; g_serverRexxFuncs[i] != NULL; i++) {
+    RexxRegisterFunctionExe(g_serverRexxFuncs[i], nikomServerFunc);
+  }
+
+  /* Regina installs its own SIGINT/SIGTERM/SIGHUP handlers per-thread;
+     restore the daemon's signal handlers so shutdown still works. */
+  restoreHostSignalsLocked();
+  pthread_mutex_unlock(&g_rexxInitMutex);
+
+  g_rexxInitialized = 1;
+  return 1;
+}
+
+void PlatformRexxThreadCleanup(void) {
+  if (g_rexxInitialized) {
+    closeRexxFilesAtDepth(g_rexxDepth);
+    ReginaCleanup();
+    g_rexxInitialized = 0;
+  }
+}
+
+int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc) {
+  char resolved[1024];
+  char withExt[1032];
+  const char *scriptPath = resolved;
+  FILE *fp;
+  long fsize;
+  char *rawBuf;
+  char *prepBuf;
+  size_t rawLen, prepLen;
+  RXSTRING instore[2];
+  RXSTRING arg;
+  RXSTRING retVal;
+  SHORT rc = 0;
+  LONG startRes;
+
+  if (!g_rexxInitialized) {
+    PlatformRexxInit();
+  }
+  if (!NiKomResolvePath(amigaPath, resolved, sizeof(resolved))) {
+    if (outRc != NULL) *outRc = 20;
+    return -1;
+  }
+
+  fp = fopen(resolved, "rb");
+  if (fp == NULL) {
+    size_t rlen = strlen(resolved);
+    if (rlen < 4 || strcasecmp(&resolved[rlen - 4], ".nik") != 0) {
+      if (snprintf(withExt, sizeof(withExt), "%s.nik", resolved) < (int)sizeof(withExt)) {
+        fp = fopen(withExt, "rb");
+        if (fp != NULL) {
+          scriptPath = withExt;
+        }
+      }
+    }
+  }
+  if (fp == NULL) {
+    if (outRc != NULL) *outRc = 20;
+    return -1;
+  }
+
+  if (fseek(fp, 0L, SEEK_END) != 0 || (fsize = ftell(fp)) < 0 ||
+      fseek(fp, 0L, SEEK_SET) != 0) {
+    fclose(fp);
+    if (outRc != NULL) *outRc = 20;
+    return -1;
+  }
+
+  rawBuf = (char *)malloc((size_t)fsize + 1);
+  if (rawBuf == NULL) {
+    fclose(fp);
+    if (outRc != NULL) *outRc = 20;
+    return -1;
+  }
+  rawLen = fread(rawBuf, 1, (size_t)fsize, fp);
+  fclose(fp);
+  rawBuf[rawLen] = '\0';
+
+  prepBuf = preprocessArexxSource(rawBuf, rawLen, &prepLen);
+  free(rawBuf);
+  if (prepBuf == NULL) {
+    if (outRc != NULL) *outRc = 20;
+    return -1;
+  }
+
+  MAKERXSTRING(instore[0], prepBuf, (ULONG)prepLen);
+  MAKERXSTRING(instore[1], NULL, 0);
+
+  if (argStr != NULL) {
+    MAKERXSTRING(arg, (char *)argStr, (ULONG)strlen(argStr));
+  } else {
+    MAKERXSTRING(arg, "", 0);
+  }
+  MAKERXSTRING(retVal, NULL, 0);
+
+  g_rexxDepth++;
+  startRes = RexxStart(1, &arg, scriptPath, instore, "NIKOMNODE",
+                       RXCOMMAND, NULL, &rc, &retVal);
+  closeRexxFilesAtDepth(g_rexxDepth);
+  g_rexxDepth--;
+
+  pthread_mutex_lock(&g_rexxInitMutex);
+  restoreHostSignalsLocked();
+  pthread_mutex_unlock(&g_rexxInitMutex);
+
+  free(prepBuf);
+  if (instore[1].strptr != NULL) {
+    RexxFreeMemory(instore[1].strptr);
+  }
+  if (retVal.strptr != NULL) {
+    RexxFreeMemory(retVal.strptr);
+  }
+
+  if (outRc != NULL) {
+    *outRc = (int)rc;
+  }
+  return (int)startRes;
+}
+
+#endif /* NIKOM_HAVE_REGINA */

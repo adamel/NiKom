@@ -1,7 +1,15 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <dos/dos.h>
 #include <exec/memory.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "NiKomList.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -204,6 +212,7 @@ int handleSystemConfigStatusSection(char *line, BPTR fh, struct Config *cfg, int
 
 int handleSystemConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt) {
   int len;
+  long posVal;
 
   if(isMatchingConfigLine(line, "DEFAULTFLAGS")) {
     if(!GetLongCfgValue(line, &cfg->defaultflags, *lineCnt)) {
@@ -315,13 +324,15 @@ int handleSystemConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt
       return 0;
     }
   } else if(isMatchingConfigLine(line, "YPOS") || isMatchingConfigLine(line, "WIN_YPOS")) {
-    if(!GetLongCfgValue(line, (long *)&ypos, *lineCnt)) {
+    if(!GetLongCfgValue(line, &posVal, *lineCnt)) {
       return 0;
     }
+    ypos = (int)posVal;
   } else if(isMatchingConfigLine(line, "XPOS") || isMatchingConfigLine(line, "WIN_XPOS")) {
-    if(!GetLongCfgValue(line, (long *)&xpos, *lineCnt)) {
+    if(!GetLongCfgValue(line, &posVal, *lineCnt)) {
       return 0;
     }
+    xpos = (int)posVal;
   } else if(isMatchingConfigLine(line, "VALIDERAFILER") || isMatchingConfigLine(line, "UPLOADSNOTVALIDATED")) {
     if(!GetBoolCfgFlag(line, &cfg->cfgflags, NICFG_VALIDATEFILES, *lineCnt)) {
       return 0;

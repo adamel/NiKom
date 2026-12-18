@@ -3,6 +3,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include "NiKomStr.h"
+#include "NiKomSerialize.h"
 #include "Logging.h"
 
 #include "UserDataUtils.h"
@@ -18,7 +19,7 @@ struct User *doReadUser(int userId, struct User *user) {
     LogEvent(SYSTEM_LOG, ERROR, "Can't open %s", filename);
     return NULL;
   }
-  if(Read(fh, (void *)user, sizeof(struct User)) == -1) {
+  if(NiKomReadUser(fh, user) == -1) {
     Close(fh);
     LogEvent(SYSTEM_LOG, ERROR, "Can't read %s", filename);
     return NULL;
@@ -46,7 +47,7 @@ struct User *doWriteUser(int userId, struct User *user, int newUser) {
     LogEvent(SYSTEM_LOG, ERROR, "Can't open %s", filename);
     return NULL;
   }
-  if(Write(fh, (void *)user, sizeof(struct User)) == -1) {
+  if(NiKomWriteUser(fh, user) == -1) {
     Close(fh);
     LogEvent(SYSTEM_LOG, ERROR, "Can't write %s", filename);
     return NULL;

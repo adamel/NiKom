@@ -1,0 +1,135 @@
+; Normalize directory and file casing in an existing NiKom: installation
+; to match the canonical casing expected on case-sensitive filesystems.
+;
+; Usage: Execute scripts/normalize-case.dos
+
+FailAt 20
+
+IF NOT EXISTS NiKom:
+  Echo "Error: NiKom: assign not found."
+  Quit 10
+ENDIF
+
+; Top-level directories
+IF EXISTS NiKom:Catalogs
+  Rename >NIL: NiKom:Catalogs NiKom:Catalogs
+ENDIF
+IF EXISTS NiKom:DatoCfg
+  Rename >NIL: NiKom:DatoCfg NiKom:DatoCfg
+ENDIF
+IF EXISTS NiKom:FidoComments
+  Rename >NIL: NiKom:FidoComments NiKom:FidoComments
+ENDIF
+IF EXISTS NiKom:Lappar
+  Rename >NIL: NiKom:Lappar NiKom:Lappar
+ENDIF
+IF EXISTS NiKom:Log
+  Rename >NIL: NiKom:Log NiKom:Log
+ENDIF
+IF EXISTS NiKom:Manualer
+  Rename >NIL: NiKom:Manualer NiKom:Manualer
+ENDIF
+IF EXISTS NiKom:Moten
+  Rename >NIL: NiKom:Moten NiKom:Moten
+ENDIF
+IF EXISTS NiKom:Privat
+  Rename >NIL: NiKom:Privat NiKom:Privat
+ENDIF
+IF EXISTS NiKom:RexxTools
+  Rename >NIL: NiKom:RexxTools NiKom:RexxTools
+ENDIF
+IF EXISTS NiKom:Texter
+  Rename >NIL: NiKom:Texter NiKom:Texter
+ENDIF
+IF EXISTS NiKom:Tools
+  Rename >NIL: NiKom:Tools NiKom:Tools
+ENDIF
+IF EXISTS NiKom:Users
+  Rename >NIL: NiKom:Users NiKom:Users
+ENDIF
+IF EXISTS NiKom:bin
+  Rename >NIL: NiKom:bin NiKom:bin
+ENDIF
+IF EXISTS NiKom:libs
+  Rename >NIL: NiKom:libs NiKom:libs
+ENDIF
+IF EXISTS NiKom:rexx
+  Rename >NIL: NiKom:rexx NiKom:rexx
+ENDIF
+
+; DatoCfg/
+IF EXISTS NiKom:DatoCfg/Areor
+  Rename >NIL: NiKom:DatoCfg/Areor NiKom:DatoCfg/Areor
+ENDIF
+IF EXISTS NiKom:DatoCfg/Commands.cfg
+  Rename >NIL: NiKom:DatoCfg/Commands.cfg NiKom:DatoCfg/Commands.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/ConNode.cfg
+  Rename >NIL: NiKom:DatoCfg/ConNode.cfg NiKom:DatoCfg/ConNode.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/NiKomFido.cfg
+  Rename >NIL: NiKom:DatoCfg/NiKomFido.cfg NiKom:DatoCfg/NiKomFido.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/NodeTypes.cfg
+  Rename >NIL: NiKom:DatoCfg/NodeTypes.cfg NiKom:DatoCfg/NodeTypes.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Nycklar.cfg
+  Rename >NIL: NiKom:DatoCfg/Nycklar.cfg NiKom:DatoCfg/Nycklar.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/SerNode.cfg
+  Rename >NIL: NiKom:DatoCfg/SerNode.cfg NiKom:DatoCfg/SerNode.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Status.cfg
+  Rename >NIL: NiKom:DatoCfg/Status.cfg NiKom:DatoCfg/Status.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/StyleSheets.cfg
+  Rename >NIL: NiKom:DatoCfg/StyleSheets.cfg NiKom:DatoCfg/StyleSheets.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/System.cfg
+  Rename >NIL: NiKom:DatoCfg/System.cfg NiKom:DatoCfg/System.cfg
+ENDIF
+IF EXISTS NiKom:DatoCfg/Areor.dat
+  Rename >NIL: NiKom:DatoCfg/Areor.dat NiKom:DatoCfg/Areor.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/ConferenceTexts.dat
+  Rename >NIL: NiKom:DatoCfg/ConferenceTexts.dat NiKom:DatoCfg/ConferenceTexts.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Grupper.dat
+  Rename >NIL: NiKom:DatoCfg/Grupper.dat NiKom:DatoCfg/Grupper.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/LegacyConversion.dat
+  Rename >NIL: NiKom:DatoCfg/LegacyConversion.dat NiKom:DatoCfg/LegacyConversion.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Senaste.dat
+  Rename >NIL: NiKom:DatoCfg/Senaste.dat NiKom:DatoCfg/Senaste.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Sysinfo.dat
+  Rename >NIL: NiKom:DatoCfg/Sysinfo.dat NiKom:DatoCfg/Sysinfo.dat
+ENDIF
+IF EXISTS NiKom:DatoCfg/Textmot.dat
+  Rename >NIL: NiKom:DatoCfg/Textmot.dat NiKom:DatoCfg/Textmot.dat
+ENDIF
+
+; Catalogs/ and Log/
+IF EXISTS NiKom:Catalogs/svenska
+  Rename >NIL: NiKom:Catalogs/svenska NiKom:Catalogs/svenska
+ENDIF
+IF EXISTS NiKom:Catalogs/svenska/NiKom.catalog
+  Rename >NIL: NiKom:Catalogs/svenska/NiKom.catalog NiKom:Catalogs/svenska/NiKom.catalog
+ENDIF
+IF EXISTS NiKom:Log/Fido.log
+  Rename >NIL: NiKom:Log/Fido.log NiKom:Log/Fido.log
+ENDIF
+IF EXISTS NiKom:Log/System.log
+  Rename >NIL: NiKom:Log/System.log NiKom:Log/System.log
+ENDIF
+IF EXISTS NiKom:Log/Usage.log
+  Rename >NIL: NiKom:Log/Usage.log NiKom:Log/Usage.log
+ENDIF
+
+; Known shipped rexx mismatch from NiKom 2.6.0
+IF EXISTS NiKom:rexx/ExtKom520.nik
+  Rename >NIL: NiKom:rexx/ExtKom520.nik NiKom:rexx/ExtKom520.nik
+ENDIF
+
+Echo "NiKom: casing normalization complete."

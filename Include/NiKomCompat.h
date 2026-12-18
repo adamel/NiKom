@@ -67,6 +67,12 @@ int stcgfn(char *node, const char *name);
 #  define AREG(reg)
 # endif
 #else
+# ifndef TRUE
+#  define TRUE 1
+# endif
+# ifndef FALSE
+#  define FALSE 0
+# endif
 # define AASM
 # define __a0
 # define __a1

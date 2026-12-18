@@ -1,12 +1,17 @@
 #ifndef NIKOMLIB_H
 #define NIKOMLIB_H
 
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #ifndef EXEC_TYPES_H
 #include <exec/types.h>
 #endif
 
 #ifndef EXEC_LISTS_H
 #include <exec/lists.h>
+#endif
+#else
+#include "NiKomList.h"
 #endif
 
 /* Flagor för attribut-fältet*/
@@ -135,6 +140,7 @@ enum nikom_chrs {
 
 typedef struct NiKHash NiKHash;
 
+#ifdef NIKOM_AMIGA
 #ifndef NIKOM_PROTOS_H
 	#include "nikom_protos.h"
 #endif
@@ -143,6 +149,7 @@ typedef struct NiKHash NiKHash;
 #ifndef NIKOM_PRAGMAS_H
 	#include "nikom_pragmas.h"
 #endif
+#endif /* NIKOM_AMIGA */
 
 
 #endif /* NIKOMLIB_H */

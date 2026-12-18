@@ -1,4 +1,5 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
@@ -11,6 +12,13 @@
 #include <proto/rexxsyslib.h>
 #include <dos/dos.h>
 #include <rexx/storage.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "PlatformRexx.h"
+#include "NiKomList.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -23,7 +31,9 @@
 #include "NiKEditor.h"
 #include "Terminal.h"
 #include "RexxUtils.h"
+#ifdef NIKOM_AMIGA
 #include "ExecUtils.h"
+#endif
 #include "Logging.h"
 #include "BasicIO.h"
 #include "KOM.h"
@@ -34,17 +44,24 @@
 #define EJEKO   0
 
 extern struct System *Servermem;
-extern long logintime,extratime;
-extern int nodnr,inloggad,senast_text_typ,senast_text_nr,senast_text_mote,
+extern NIKOM_TLS long logintime,extratime;
+extern NIKOM_TLS int nodnr,inloggad,senast_text_typ,senast_text_nr,senast_text_mote,
   nu_skrivs,rad,mote2,area2,senast_brev_nr,senast_brev_anv,rxlinecount,radcnt,
   nodestate, g_userDataSlot;
-extern char outbuffer[],inmat[],*argument,brevtxt[][81],typeaheadbuf[],vilkabuf[];
+extern NIKOM_TLS char outbuffer[],inmat[],*argument,brevtxt[][81],typeaheadbuf[];
+#ifdef NIKOM_AMIGA
+extern char vilkabuf[];
+#else
+extern char g_vilkabuf[MAXNOD][50];
+#endif
+#ifdef NIKOM_AMIGA
 extern struct MsgPort *rexxport;
-extern struct Header readhead;
-extern struct MinList edit_list,tf_list;
-extern struct Inloggning Statstr;
+#endif
+extern NIKOM_TLS struct Header readhead;
+extern NIKOM_TLS struct MinList edit_list,tf_list;
+extern NIKOM_TLS struct Inloggning Statstr;
 
-static int lastRexxCmd;
+static NIKOM_TLS int lastRexxCmd;
 
 void handleRexxFinished(struct RexxMsg *nikrexxmess);
 void handleRexxCommand(char *cmdName, struct RexxMsg *mess);
@@ -131,6 +148,33 @@ static const char *rexxErrors[] = {
   "invalid operand"
 };
 
+#ifndef NIKOM_AMIGA
+void commonsendrexx(int komnr,int hasarg) {
+  char scriptPath[64], argStr[1200];
+  int rc = 0, res;
+  int prevRexxCmd = lastRexxCmd;
+
+  lastRexxCmd = komnr;
+  sprintf(scriptPath, "NiKom:rexx/ExtKom%d.nik", komnr);
+  if(!hasarg) {
+    snprintf(argStr, sizeof(argStr), "%d %d", nodnr, inloggad);
+  } else {
+    snprintf(argStr, sizeof(argStr), "%d %d %s", nodnr, inloggad, argument);
+  }
+  res = PlatformRexxRunScript(scriptPath, argStr, &rc);
+  if(res < 0) {
+    LogEvent(SYSTEM_LOG, WARN,
+             "Error running ARexx script %s: Regina error %d (rc=%d)",
+             scriptPath, -res, rc);
+    SendString("\r\n\nError executing ARexx script.\r\n\n");
+  }
+  lastRexxCmd = prevRexxCmd;
+  if(!rxlinecount) {
+    rxlinecount = TRUE;
+    radcnt = 0;
+  }
+}
+#else
 void commonsendrexx(int komnr,int hasarg) {
   char rexxCmd[1081];
   struct RexxMsg *nikrexxmess, *mess;
@@ -189,6 +233,7 @@ void handleRexxFinished(struct RexxMsg *nikrexxmess) {
     radcnt = 0;
   }
 }
+#endif
 
 void handleRexxCommand(char *cmdName, struct RexxMsg *mess) {
       if(!strnicmp(cmdName,"sendstring",10)) rexxsendstring(mess);
@@ -329,7 +374,7 @@ void kommando(struct RexxMsg *mess) {
   char *cmdStr;
   struct Kommando *parseResult[50], *cmd = NULL;
 
-  static char argbuf[1081];
+  static NIKOM_TLS char argbuf[1081];
 
   cmdStr = hittaefter(mess->rm_Args[0]);
 
@@ -771,10 +816,15 @@ void rxsendserchar(struct RexxMsg *mess) {
 }
 
 void rxsetnodeaction(struct RexxMsg *mess) {
-  strncpy(vilkabuf, hittaefter(mess->rm_Args[0]), 49);
-  vilkabuf[49] = '\0';
+#ifdef NIKOM_AMIGA
+  char *actBuf = vilkabuf;
+#else
+  char *actBuf = g_vilkabuf[(nodnr >= 0 && nodnr < MAXNOD) ? nodnr : 0];
+#endif
+  strncpy(actBuf, hittaefter(mess->rm_Args[0]), 49);
+  actBuf[49] = '\0';
   Servermem->nodeInfo[nodnr].action = GORNGTANNAT;
-  Servermem->nodeInfo[nodnr].currentActivity = vilkabuf;
+  Servermem->nodeInfo[nodnr].currentActivity = actBuf;
   SetRexxErrorResult(mess, 0);
 }
 

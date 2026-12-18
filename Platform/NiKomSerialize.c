@@ -402,4 +402,65 @@ void NiKomUnpackUnreadTexts(struct UnreadTexts *dst, const uint8_t *buf) {
   }
 }
 
+#define NIKOM_DEF_DOS_IO(Name, Type, Size) \
+int32_t NiKomRead##Name(BPTR fh, struct Type *dst) { \
+  uint8_t buf[Size]; \
+  int32_t res = Read(fh, buf, (int32_t)(Size)); \
+  if (res == (int32_t)(Size)) { \
+    NiKomUnpack##Name(dst, buf); \
+  } \
+  return res; \
+} \
+int32_t NiKomWrite##Name(BPTR fh, const struct Type *src) { \
+  uint8_t buf[Size]; \
+  NiKomPack##Name(buf, src); \
+  return Write(fh, buf, (int32_t)(Size)); \
+}
+
+#define NIKOM_DEF_DOS_ARRAY_IO(Name, Type, Size) \
+int32_t NiKomRead##Name##Array(BPTR fh, struct Type *dst, size_t count) { \
+  size_t i; \
+  int32_t total = 0; \
+  for (i = 0; i < count; i++) { \
+    int32_t res = NiKomRead##Name(fh, &dst[i]); \
+    if (res < 0) { \
+      return -1; \
+    } \
+    total += res; \
+    if (res != (int32_t)(Size)) { \
+      break; \
+    } \
+  } \
+  return total; \
+} \
+int32_t NiKomWrite##Name##Array(BPTR fh, const struct Type *src, size_t count) { \
+  size_t i; \
+  int32_t total = 0; \
+  for (i = 0; i < count; i++) { \
+    int32_t res = NiKomWrite##Name(fh, &src[i]); \
+    if (res < 0) { \
+      return -1; \
+    } \
+    total += res; \
+    if (res != (int32_t)(Size)) { \
+      break; \
+    } \
+  } \
+  return total; \
+}
+
+NIKOM_DEF_DOS_IO(SysInfo, SysInfo, NIKOM_DISK_SYSINFO_SIZE)
+NIKOM_DEF_DOS_IO(Mote, Mote, NIKOM_DISK_MOTE_SIZE)
+NIKOM_DEF_DOS_IO(User, User, NIKOM_DISK_USER_SIZE)
+NIKOM_DEF_DOS_IO(Header, Header, NIKOM_DISK_HEADER_SIZE)
+NIKOM_DEF_DOS_IO(HeaderExtension, HeaderExtension, NIKOM_DISK_HEADEREXTENSION_SIZE)
+NIKOM_DEF_DOS_IO(Area, Area, NIKOM_DISK_AREA_SIZE)
+NIKOM_DEF_DOS_IO(DiskFil, DiskFil, NIKOM_DISK_DISKFIL_SIZE)
+NIKOM_DEF_DOS_IO(Inloggning, Inloggning, NIKOM_DISK_INLOGGNING_SIZE)
+NIKOM_DEF_DOS_IO(UserGroup, UserGroup, NIKOM_DISK_USERGROUP_SIZE)
+NIKOM_DEF_DOS_IO(UnreadTexts, UnreadTexts, NIKOM_DISK_UNREADTEXTS_SIZE)
+
+NIKOM_DEF_DOS_ARRAY_IO(Inloggning, Inloggning, NIKOM_DISK_INLOGGNING_SIZE)
+NIKOM_DEF_DOS_ARRAY_IO(Area, Area, NIKOM_DISK_AREA_SIZE)
+
 #endif /* !NIKOM_AMIGA */

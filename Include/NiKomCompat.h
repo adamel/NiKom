@@ -111,4 +111,13 @@ typedef uint16_t USHORT;
 # define __aligned
 #endif
 
+/* Thread-local storage qualifier for per-node globals on non-Amiga. */
+#if defined(NIKOM_AMIGA)
+# define NIKOM_TLS
+#elif defined(__GNUC__)
+# define NIKOM_TLS __thread
+#else
+# define NIKOM_TLS
+#endif
+
 #endif /* NIKOMCOMPAT_H */

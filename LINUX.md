@@ -6,7 +6,9 @@ files while keeping the native AmigaOS SAS/C 6.58 builds untouched.
 
 ## Building
 
-Requires GCC (C89 + POSIX pthreads) and GNU Make:
+Requires GCC (C89 + POSIX pthreads), GNU Make, and Regina REXX
+(`regina-rexx-devel` / `libregina`; pass `HAVE_REGINA=0` to build
+without REXX support):
 
 ```sh
 make -f linux.mk
@@ -91,7 +93,8 @@ or `$NIKOM_TMP/nikomd.sock`):
 - `InitNiKom`, `CryptPasswords`, and Unix-socket `SetNodeState` / `NiKomFido`
 - FidoNet modules (`BTree`, `ReadFidoText`, `Matrix`, `Echo`, `FidoMeet`) and
   startup Fido forum scanning
+- ARexx scripts (`NiKom:rexx/ExtKom*.nik`) and `NIKOM` server REXX functions
+  via embedded Regina REXX (`libregina`)
 
 **Deferred:**
-- ARexx scripts & `NIKOMREXXHOST` (Phase 5: embedded Regina REXX)
 - XPR file transfers, FIFO doors, and offline QWK/grab (Phase 6)

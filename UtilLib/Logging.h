@@ -15,7 +15,10 @@ enum LogLevels {
   CRITICAL = 5
 };
 
-#ifdef NIKOMLIB
+#if defined(NIKOMLIB) && !defined(NIKOM_AMIGA)
+void LogEventWithServermem(struct System *Servermem, enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...);
+# define LogEvent LogEventWithServermem
+#elif defined(NIKOMLIB)
 void LogEvent(struct System *Servermem, enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...);
 #else
 void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...);

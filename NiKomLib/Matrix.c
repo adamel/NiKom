@@ -1,8 +1,18 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <dos/dos.h>
 #include <utility/tagitem.h>
 #include <proto/dos.h>
 #include <proto/utility.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformTagItem.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 

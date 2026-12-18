@@ -1,3 +1,5 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -8,6 +10,15 @@
 #include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/utility.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "PlatformTagItem.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -151,6 +162,7 @@ void __saveds AASM LIBReScanFidoConf(register __a0 struct Mote *motpek AREG(a0),
   }
   lock = Lock(newmotpek->dir, ACCESS_READ);
   if(lock) {
+#ifdef NIKOM_AMIGA
     buffer = AllocMem(2048, MEMF_CLEAR);
     if(buffer) {
       eac = AllocDosObject(DOS_EXALLCONTROL, NULL);
@@ -181,6 +193,27 @@ void __saveds AASM LIBReScanFidoConf(register __a0 struct Mote *motpek AREG(a0),
       }
       FreeMem(buffer,2048);
     }
+#else
+    {
+      struct FileInfoBlock fib;
+      (void)ead; (void)eac; (void)buffer; (void)more;
+      if(Examine(lock, &fib)) {
+        while(ExNext(lock, &fib)) {
+          if(fib.fib_FileName[0] >= '0' && fib.fib_FileName[0] <= '9') {
+            tmp = atoi(fib.fib_FileName);
+            if(tmp != 1) {
+              if(!min || tmp < min) {
+                min = tmp;
+              }
+              if(tmp > max) {
+                max = tmp;
+              }
+            }
+          }
+        }
+      }
+    }
+#endif
     UnLock(lock);
   }
   if(min<2) min=2;

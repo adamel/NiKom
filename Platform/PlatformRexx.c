@@ -9,6 +9,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -17,6 +18,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #ifdef NIKOM_HAVE_REGINA
@@ -1437,6 +1439,113 @@ int PlatformRexxTryRunDelete(const char *cmd, char **outBuf, size_t *outLen) {
   return 1;
 }
 
+static int runSafeExternalTool(const char *prog, char **args, int argCount,
+                               const char *redirectPath) {
+  char *argv[MAX_CMD_ARGS + 1];
+  char resolvedArgs[MAX_CMD_ARGS][1024];
+  char redRes[1024];
+  int i, isLha, expectPath = 0, hasRedir = 0, status = 0;
+  pid_t pid;
+
+  if (argCount < 2 || argCount > MAX_CMD_ARGS) {
+    return 20;
+  }
+  isLha = (strcasecmp(prog, "lha") == 0);
+  argv[0] = (char *)prog;
+  for (i = 1; i < argCount; i++) {
+    int isOption = 0;
+    if (!expectPath && args[i][0] == '-') {
+      if (isLha && (args[i][1] == 'w' || args[i][1] == 'W')) {
+        const char *wp = (args[i][2] == '=') ? &args[i][3] : &args[i][2];
+        char wRes[1000];
+        if (wp[0] == '\0' ||
+            !resolveRexxSandboxPath(wp, wRes, sizeof(wRes)) ||
+            snprintf(resolvedArgs[i], sizeof(resolvedArgs[i]), "-w=%s", wRes) >=
+                (int)sizeof(resolvedArgs[i])) {
+          return 20;
+        }
+        argv[i] = resolvedArgs[i];
+        continue;
+      }
+      if (!isLha && strcmp(args[i], "-d") == 0) {
+        expectPath = 1;
+      }
+      isOption = 1;
+    } else if (isLha && i == 1 && strchr(args[i], '/') == NULL &&
+               strchr(args[i], ':') == NULL) {
+      isOption = 1;
+    }
+    if (isOption) {
+      argv[i] = args[i];
+    } else {
+      expectPath = 0;
+      if (!resolveRexxSandboxPath(args[i], resolvedArgs[i],
+                                  sizeof(resolvedArgs[i]))) {
+        return 20;
+      }
+      argv[i] = resolvedArgs[i];
+    }
+  }
+  if (expectPath) {
+    return 20;
+  }
+  argv[argCount] = NULL;
+
+  if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0) {
+    if (!resolveRexxSandboxPath(redirectPath, redRes, sizeof(redRes))) {
+      return 20;
+    }
+    hasRedir = 1;
+  }
+
+  pid = fork();
+  if (pid < 0) {
+    return 20;
+  }
+  if (pid == 0) {
+    int fd, inFd, outFd;
+    long maxFd = sysconf(_SC_OPEN_MAX);
+    if (maxFd < 256 || maxFd > 4096) {
+      maxFd = 1024;
+    }
+    inFd = open("/dev/null", O_RDONLY);
+    if (inFd >= 0) {
+      (void)dup2(inFd, STDIN_FILENO);
+      if (inFd > STDERR_FILENO) close(inFd);
+    }
+    outFd = hasRedir ? open(redRes, O_WRONLY | O_CREAT | O_TRUNC, 0644)
+                     : open("/dev/null", O_WRONLY);
+    if (outFd < 0) {
+      _exit(126);
+    }
+    (void)dup2(outFd, STDOUT_FILENO);
+    (void)dup2(outFd, STDERR_FILENO);
+    if (outFd > STDERR_FILENO) close(outFd);
+    for (fd = 3; fd < (int)maxFd; fd++) {
+      close(fd);
+    }
+    {
+      sigset_t empty;
+      sigemptyset(&empty);
+      sigprocmask(SIG_SETMASK, &empty, NULL);
+    }
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    signal(SIGPIPE, SIG_DFL);
+    execvp(prog, argv);
+    _exit(127);
+  }
+  if (waitpid(pid, &status, 0) < 0) {
+    return 20;
+  }
+  if (WIFEXITED(status)) {
+    int code = WEXITSTATUS(status);
+    return (code == 0) ? 0 : (code == 127 ? 20 : 10);
+  }
+  return 20;
+}
+
 static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
                                           PRXSTRING retstr) {
   char *cmdBuf;
@@ -1587,6 +1696,10 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
       fprintf(out, "total  %12llu %12llu %12llu %12llu\n", avail, used, total, avail);
       fclose(out);
     }
+  } else if (strcasecmp(args[0], "lha") == 0) {
+    rc = runSafeExternalTool("lha", args, argCount, redirectPath);
+  } else if (strcasecmp(args[0], "unzip") == 0) {
+    rc = runSafeExternalTool("unzip", args, argCount, redirectPath);
   } else {
     rc = 20;
   }

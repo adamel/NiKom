@@ -17,7 +17,7 @@ void cleanup(int kod,char *text);
 int incantrader(void);
 
 /* ServerComm.c.. */
-long sendservermess(short, long);
+long sendservermess(short, intptr_t);
 int initnode(int);
 void shutdownnode(int);
 void handleservermess(struct NiKMess *);

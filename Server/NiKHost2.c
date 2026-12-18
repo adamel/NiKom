@@ -377,11 +377,11 @@ void createtext(struct RexxMsg *mess) {
                 sparhead.kom_till_nr=komhead.nummer;
         }
         sparhead.tid=time(NULL);
-        nmess.data=(long)&sparhead;
+        nmess.data=(intptr_t)&sparhead;
         nmess.nod=-1;
         sparatext(&nmess);
         freeeditlist();
-        sprintf(str,"%ld",nmess.data);
+        sprintf(str,"%ld",(long)nmess.data);
         if(!(mess->rm_Result2=(long)CreateArgstring(str,strlen(str))))
                 printf("Kunde inte allokera en ArgString\n");
         mess->rm_Result1=0;

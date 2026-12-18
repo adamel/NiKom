@@ -76,14 +76,14 @@ void NiKPermit(void) {
 	GetMsg(serverport);
 }
 
-long sendservermess(short kommando, long data) {
+long sendservermess(short kommando, intptr_t data) {
 	servermess->kommando=kommando;
 	servermess->data=data;
 	servermess->nod=nodnr;
 	PutMsg(NiKomPort,(struct Message *)servermess);
 	WaitPort(serverport);
 	GetMsg(serverport);
-	return(servermess->data);
+	return((long)servermess->data);
 }
 
 void handleservermess(struct NiKMess *mess) {

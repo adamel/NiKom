@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run an external NiKom tool or script against a managed nikomd@ instance.
+#
+# Usage: nikom-run <instance> <command> [args...]
+# Example:
+#   nikom-run test1 NiKomFido UpdateFido
+#   nikom-run test1 SetNodeState 0 LOGOUT
+#   nikom-run test1 CryptPasswords -s mypass
+
+set -eu
+
+if [ $# -lt 2 ]; then
+  printf 'Usage: %s <instance> <command> [args...]\n' "$0" >&2
+  exit 2
+fi
+
+INSTANCE="$1"
+shift
+
+NIKOM_ROOT="/var/lib/nikom/$INSTANCE"
+NIKOM_SOCKET="/run/nikomd/$INSTANCE/nikomd.sock"
+NIKOM_TMP="/tmp"
+TZ="Europe/Stockholm"
+
+if [ -r "/etc/nikomd/$INSTANCE.conf" ]; then
+  # shellcheck disable=SC1090
+  . "/etc/nikomd/$INSTANCE.conf"
+fi
+
+export NIKOM_ROOT NIKOM_SOCKET NIKOM_TMP TZ
+exec "$@"

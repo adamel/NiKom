@@ -79,6 +79,12 @@ int stcgfn(char *node, const char *name);
 # ifndef TAG_USER
 #  define TAG_USER 0x80000000UL
 # endif
+# ifndef min
+#  define min(a, b) (((a) < (b)) ? (a) : (b))
+# endif
+# ifndef max
+#  define max(a, b) (((a) > (b)) ? (a) : (b))
+# endif
 typedef int8_t BYTE;
 typedef uint8_t UBYTE;
 typedef int16_t WORD;

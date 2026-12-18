@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "NiKomStr.h"
+#include "NiKomEndian.h"
 #include "Nodes.h"
 #include "NiKomFuncs.h"
 #include "NiKomLib.h"
@@ -196,7 +197,8 @@ void displayReactions(int textId, int index, char verbose) {
   struct MemHeaderExtension *ext;
   struct MemHeaderExtensionNode *node;
   int i, j, likeCnt = 0, dislikeCnt = 0;
-  long *reactionData, userId;
+  uint32_t reactionData;
+  long userId;
 
   if(index == 0) {
     return;
@@ -210,13 +212,13 @@ void displayReactions(int textId, int index, char verbose) {
       if(node->ext.items[i].type != REACTION) {
         continue;
       }
-      for(j = 0; j < 64; j += sizeof(long)) {
-        reactionData = (long *)&node->ext.items[i].data[j];
-        if(*reactionData == 0) {
+      for(j = 0; j < 64; j += 4) {
+        reactionData = NiKomGetBE32(&node->ext.items[i].data[j]);
+        if(reactionData == 0) {
           break;
         }
-        userId = *reactionData & 0x00ffffff;
-        switch(*reactionData & 0xff000000) {
+        userId = (long)(reactionData & 0x00ffffffUL);
+        switch(reactionData & 0xff000000UL) {
         case EXT_REACTION_LIKE:
           likeCnt++;
           if(verbose) {

@@ -11,6 +11,15 @@ MKDIR_P = mkdir -p
 INCLUDES = -IInclude -IPlatform -IUtilLib -INiKomLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
 
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+LINK_GROUP_START =
+LINK_GROUP_END =
+else
+LINK_GROUP_START = -Wl,--start-group
+LINK_GROUP_END = -Wl,--end-group
+endif
+
 HAVE_REGINA ?= 1
 ifeq ($(HAVE_REGINA),1)
 REXX_CFLAGS = -DNIKOM_HAVE_REGINA
@@ -232,7 +241,7 @@ $(EMBED_OBJDIR)/nikomd.o: Platform/nikomd.c | $(EMBED_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
 $(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
-	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) -Wl,--start-group $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) -Wl,--end-group $(REXX_LIBS) -lm -o $@
+	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(LINK_GROUP_START) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) $(LINK_GROUP_END) $(REXX_LIBS) -lm -o $@
 
 $(INIT_OBJDIR):
 	$(MKDIR_P) $(INIT_OBJDIR)

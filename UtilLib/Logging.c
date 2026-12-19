@@ -14,6 +14,26 @@
 #include "Logging.h"
 #include "NiKomStr.h"
 
+#ifndef NIKOM_AMIGA
+static int g_logStderr = 1;
+
+void LogSetStderr(int enable) {
+  g_logStderr = enable ? 1 : 0;
+}
+
+static void writeUtf8Stderr(const char *s) {
+  while(*s) {
+    unsigned char c = (unsigned char)*s++;
+    if(c < 0x80) {
+      fputc(c, stderr);
+    } else {
+      fputc(0xC0 | (c >> 6), stderr);
+      fputc(0x80 | (c & 0x3F), stderr);
+    }
+  }
+}
+#endif
+
 
 #ifdef NIKOMLIB
 void LogEvent(struct System *Servermem, enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...) {
@@ -89,6 +109,17 @@ void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...) {
   FPutC(fh, '\n');
 
   Close(fh);
+#ifndef NIKOM_AMIGA
+  if(g_logStderr) {
+    const char *logTags[] = { "Usage", "System", "Fido" };
+    fprintf(stderr, "[%s] %s %s %-8s - ",
+            (logFile >= USAGE_LOG && logFile <= FIDO_LOG) ? logTags[logFile] : "Log",
+            datebuf, timebuf, logLevelNames[logLevel]);
+    writeUtf8Stderr(logbuf);
+    fputc('\n', stderr);
+    fflush(stderr);
+  }
+#endif
   ReleaseSemaphore(&Servermem->semaphores[NIKSEM_LOGFILES]);
   va_end(arglist);
 }

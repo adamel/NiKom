@@ -474,6 +474,8 @@ int main(int argc, char **argv) {
       bindAddr = argv[++i];
     } else if (strcmp(argv[i], "--socket") == 0 && i + 1 < argc) {
       sockPath = argv[++i];
+    } else if (strcmp(argv[i], "--no-stderr-log") == 0) {
+      LogSetStderr(0);
     } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
       printf("Usage: %s [options]\n"
              "  --root <dir>     NiKom root directory (default: $NIKOM_ROOT or .)\n"
@@ -481,6 +483,7 @@ int main(int argc, char **argv) {
              "  --port <port>    TCP Telnet listen port (default: 2323)\n"
              "  --bind <addr>    IPv4 bind address (default: 0.0.0.0)\n"
              "  --socket <path>  Unix domain socket path for CLI tools\n"
+             "  --no-stderr-log  Disable mirroring NiKom log messages to stderr\n"
              "  --help, -h       Show this help message\n", argv[0]);
       return 0;
     }

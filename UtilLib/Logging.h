@@ -23,3 +23,7 @@ void LogEvent(struct System *Servermem, enum LogFiles logFile, enum LogLevels lo
 #else
 void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...);
 #endif
+
+#ifndef NIKOM_AMIGA
+void LogSetStderr(int enable);
+#endif

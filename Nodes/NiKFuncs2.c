@@ -153,7 +153,7 @@ void listmed(void) {
     }
     if((listMembers && IsMemberConf(mote2, shortUser->nummer, user))
        || (!listMembers && !IsMemberConf(mote2, shortUser->nummer, user))) {
-      if(SendString("%s #%d\r\n", user->namn, shortUser->nummer)) {
+      if(SendString("%s #%ld\r\n", user->namn, shortUser->nummer)) {
         return;
       }
     }
@@ -195,7 +195,7 @@ void listratt(void) {
     }
     if((listPerm && BAMTEST(user->motratt, mote2))
        || (!listPerm && !BAMTEST(user->motratt, mote2))) {
-      if(SendString("%s #%d\r\n",user->namn, shortUser->nummer)) {
+      if(SendString("%s #%ld\r\n",user->namn, shortUser->nummer)) {
         return;
       }
     }

@@ -54,7 +54,7 @@ struct Notification *doReadNotifications(int userId, int clear) {
   }
   while(FGets(fh, line, 100)) {
     if((tmp = AllocMem(sizeof(struct Notification), MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
-      LogEvent(SYSTEM_LOG, ERROR, "Can't allocate %d bytes for a notification.", sizeof(struct Notification));
+      LogEvent(SYSTEM_LOG, ERROR, "Can't allocate %lu bytes for a notification.", (unsigned long)sizeof(struct Notification));
       DisplayInternalError();
       Close(fh);
       return res;

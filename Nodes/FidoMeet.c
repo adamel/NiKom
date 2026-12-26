@@ -334,7 +334,7 @@ int fido_skriv(int komm,int komtill) {
   makefidodate(ft.date);
   fd = getfidodomain(motpek->domain, 0);
   if(!fd) {
-    LogEvent(SYSTEM_LOG, ERROR, "Can't find the Fido domain with id %d.", motpek->domain);
+    LogEvent(SYSTEM_LOG, ERROR, "Can't find the Fido domain with id %ld.", motpek->domain);
     DisplayInternalError();
     return 0;
   }

@@ -88,21 +88,21 @@ void Cmd_Status(void) {
   if(SendString("%-21s: %4d%02d%02d  %02d:%02d\r\n", CATSTR(MSG_USER_LAST_LOGIN),
           ts->tm_year + 1900, ts->tm_mon + 1, ts->tm_mday, ts->tm_hour,
           ts->tm_min)) { return; }
-  if(SendString("%-21s: %d:%02d\r\n", CATSTR(MSG_USER_TOTAL_TIME), user->tot_tid / 3600,
+  if(SendString("%-21s: %ld:%02ld\r\n", CATSTR(MSG_USER_TOTAL_TIME), user->tot_tid / 3600,
           (user->tot_tid % 3600) / 60)) { return; }
-  if(SendString("%-21s: %d\r\n", CATSTR(MSG_USER_LOGINS), user->loggin)) { return; }
-  if(SendString("%-21s: %d\r\n", CATSTR(MSG_USER_READ), user->read)) { return; }
-  if(SendString("%-21s: %d\r\n", CATSTR(MSG_USER_WRITTEN), user->skrivit)) { return; }
-  if(SendString("%-21s: %d\r\n", CATSTR(MSG_USER_DL_FILES), user->download)) { return; }
-  if(SendString("%-21s: %d\r\n", CATSTR(MSG_USER_UL_FILES), user->upload)) { return; }
+  if(SendString("%-21s: %ld\r\n", CATSTR(MSG_USER_LOGINS), user->loggin)) { return; }
+  if(SendString("%-21s: %ld\r\n", CATSTR(MSG_USER_READ), user->read)) { return; }
+  if(SendString("%-21s: %ld\r\n", CATSTR(MSG_USER_WRITTEN), user->skrivit)) { return; }
+  if(SendString("%-21s: %ld\r\n", CATSTR(MSG_USER_DL_FILES), user->download)) { return; }
+  if(SendString("%-21s: %ld\r\n", CATSTR(MSG_USER_UL_FILES), user->upload)) { return; }
 
   kb = user->downloadbytes > 90000;
-  if(SendString("%-21s: %d %s\r\n", CATSTR(MSG_USER_DL_BYTES),
+  if(SendString("%-21s: %ld %s\r\n", CATSTR(MSG_USER_DL_BYTES),
                 kb ? user->downloadbytes / 1024 : user->downloadbytes,
                 kb ? "KB" : "B"))
     { return; }
   kb = user->uploadbytes > 90000;
-  if(SendString("%-21s: %d %s\r\n\n", CATSTR(MSG_USER_UL_BYTES),
+  if(SendString("%-21s: %ld %s\r\n\n", CATSTR(MSG_USER_UL_BYTES),
                 kb ? user->uploadbytes / 1024 : user->uploadbytes,
                 kb ? "KB" : "B"))
     { return; }

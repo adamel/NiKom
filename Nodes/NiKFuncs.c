@@ -380,7 +380,7 @@ int skapmot(void) {
   tmpConf.nummer = i;
   if(!(newConf = (struct Mote *)AllocMem(sizeof(struct ExtMote),
                                          MEMF_CLEAR | MEMF_PUBLIC))) {
-    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %d bytes.", sizeof(struct ExtMote));
+    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %lu bytes.", (unsigned long)sizeof(struct ExtMote));
     DisplayInternalError();
     return 0;
   }
@@ -416,7 +416,7 @@ int skapmot(void) {
   SendString("\r\n%s\r\n", CATSTR(MSG_FORUM_CREATE_CHANGING));
   ITER_EL(shortUser, Servermem->user_list, user_node, struct ShortUser *) {
     if(!(shortUser->nummer % 10)) {
-      SendString("\r%d", shortUser->nummer);
+      SendString("\r%ld", shortUser->nummer);
     }
     if(!(user = GetUserDataForUpdate(shortUser->nummer, &needsWrite))) {
       return 0;

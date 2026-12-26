@@ -179,8 +179,8 @@ int skapagrupp(void) {
   }
   if(!(newUserGroup = AllocMem(sizeof(struct UserGroup),
                                MEMF_CLEAR | MEMF_PUBLIC))) {
-    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %d bytes.",
-             sizeof(struct UserGroup));
+    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %lu bytes.",
+             (unsigned long)sizeof(struct UserGroup));
     DisplayInternalError();
     return 0;
   }
@@ -777,7 +777,7 @@ void defalias(void) {
     strncpy(alias->blirtill, secondArg, 40);
   } else {
     if(!(alias = AllocMem(sizeof(struct Alias), MEMF_CLEAR))) {
-      LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %d bytes", sizeof(struct Alias));
+      LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %lu bytes", (unsigned long)sizeof(struct Alias));
       DisplayInternalError();
       return;
     }
@@ -817,7 +817,7 @@ int readtextlines(long pos, int lines, int textId) {
   if(fseek(fp,pos,0)) {
     fclose(fp);
     NiKPermit();
-    LogEvent(SYSTEM_LOG, ERROR, "Could not find position %d in %s.", pos, filename);
+    LogEvent(SYSTEM_LOG, ERROR, "Could not find position %ld in %s.", pos, filename);
     DisplayInternalError();
     return 1;
   }
@@ -834,7 +834,7 @@ int readtextlines(long pos, int lines, int textId) {
       fclose(fp);
       NiKPermit();
       LogEvent(SYSTEM_LOG, ERROR,
-               "Out of memory while reading text %d from %s (pos %d).",
+               "Out of memory while reading text %d from %s (pos %ld).",
                textId, filename, pos);
       DisplayInternalError();
       return 1;

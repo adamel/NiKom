@@ -501,7 +501,7 @@ int andmot(void) {
   SendString("\r\n%s\r\n", CATSTR(MSG_FORUM_CHANGE_RESETTING));
   ITER_EL(shortUser, Servermem->user_list, user_node, struct ShortUser *) {
     if(!(shortUser->nummer % 10)) {
-      SendString("\r%d", shortUser->nummer);
+      SendString("\r%ld", shortUser->nummer);
     }
     if(!(user = GetUserDataForUpdate(shortUser->nummer, &needsWrite))) {
       return 0;
@@ -944,7 +944,7 @@ int dumpatext(void) {
     return 0;
   }
   if(fseek(fpr, dumphead.textoffset, 0)) {
-    LogEvent(SYSTEM_LOG, ERROR, "Couldn't seek to position %d in %s.", dumphead.textoffset, filename);
+    LogEvent(SYSTEM_LOG, ERROR, "Couldn't seek to position %ld in %s.", (long)dumphead.textoffset, filename);
     DisplayInternalError();
     fclose(fpr);
     NiKPermit();

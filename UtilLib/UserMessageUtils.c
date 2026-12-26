@@ -40,8 +40,8 @@ int addSayString(int userDataSlot, int fromUserId, char *str, int messageType) {
     return 0;
   }
   if((newSayString = AllocMem(sizeof(struct SayString), MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
-    LogEvent(SYSTEM_LOG, ERROR, "Can't allocate %d bytes for a user message.",
-             sizeof(struct SayString));
+    LogEvent(SYSTEM_LOG, ERROR, "Can't allocate %lu bytes for a user message.",
+             (unsigned long)sizeof(struct SayString));
     DisplayInternalError();
     return 0;
   }

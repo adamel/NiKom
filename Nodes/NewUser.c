@@ -160,8 +160,8 @@ int RegisterNewUser(struct User *user) {
 
   if(!(shortUser = (struct ShortUser *)AllocMem(sizeof(struct ShortUser),
                                                 MEMF_CLEAR | MEMF_PUBLIC))) {
-    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %d bytes.\n",
-             sizeof(struct ShortUser));
+    LogEvent(SYSTEM_LOG, ERROR, "Could not allocate %lu bytes.\n",
+             (unsigned long)sizeof(struct ShortUser));
     DisplayInternalError();
     return -2;
   }

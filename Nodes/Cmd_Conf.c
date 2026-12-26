@@ -526,7 +526,7 @@ void Cmd_ListActive(void) {
     if(counter[conf->nummer] == 0) {
       continue;
     }
-    SendString("%3d %c %s\r\n",
+    SendString("%3ld %c %s\r\n",
                counter[conf->nummer],
                IsMemberConf(conf->nummer, inloggad, CURRENT_USER) ? ' ' : '*',
                conf->namn);

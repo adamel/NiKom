@@ -106,8 +106,8 @@ struct EditLine *allocEditLine(void) {
   struct EditLine *el;
   if(!(el = (struct EditLine *)AllocMem(sizeof(struct EditLine),
                                         MEMF_CLEAR | MEMF_PUBLIC))) {
-    LogEvent(SYSTEM_LOG, ERROR, "Couldn't allocate %d bytes.",
-             sizeof(struct EditLine));
+    LogEvent(SYSTEM_LOG, ERROR, "Couldn't allocate %lu bytes.",
+             (unsigned long)sizeof(struct EditLine));
     DisplayInternalError();
   }
   return el;

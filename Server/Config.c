@@ -888,7 +888,7 @@ int handleStyleSheetsConfigLine(char *line, BPTR fh, struct Config *cfg, int *li
       return 0;
     }
     if(!(styleCode = AllocMem(sizeof(struct StyleCode), MEMF_PUBLIC | MEMF_CLEAR))) {
-      printf("Couldn't allocate memory for style code (%d bytes)\n", sizeof(struct StyleCode));
+      printf("Couldn't allocate memory for style code (%lu bytes)\n", (unsigned long)sizeof(struct StyleCode));
       return 0;
     }
     CopyOneWord(styleCode->ansi, word);
@@ -908,7 +908,7 @@ struct Config *ReadAllConfigs(void) {
 
   cfg = AllocMem(sizeof(struct Config), MEMF_PUBLIC | MEMF_CLEAR);
   if(cfg == NULL) {
-    printf("Couldn't allocate memory for config (%d bytes)\n", sizeof(struct Config));
+    printf("Couldn't allocate memory for config (%lu bytes)\n", (unsigned long)sizeof(struct Config));
     return NULL;
   }
   

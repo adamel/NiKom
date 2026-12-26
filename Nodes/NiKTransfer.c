@@ -454,7 +454,7 @@ int download(void) {
 	if(Servermem->cfg->logmask & LOG_DOWNLOAD) {
 		for(df=(struct DownloadFile *)tf_list.mlh_Head;df->tf.node.mln_Succ;df=(struct DownloadFile *)df->tf.node.mln_Succ)
 			if(df->tf.sucess) {
-                          LogEvent(USAGE_LOG, INFO, "%s laddar ner %s (%d cps)",
+                          LogEvent(USAGE_LOG, INFO, "%s laddar ner %s (%ld cps)",
                                    getusername(inloggad), df->tf.filpek->namn, df->tf.cps);
 			}
 	}

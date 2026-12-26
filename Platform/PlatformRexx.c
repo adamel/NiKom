@@ -1,3 +1,9 @@
+#ifndef _XOPEN_SOURCE
+#define _XOPEN_SOURCE 700
+#endif
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
 #include "PlatformRexx.h"
 
 #include <ctype.h>
@@ -22,6 +28,10 @@
 #endif
 
 extern int NiKomResolvePath(const char *amigaPath, char *outBuf, size_t outSize);
+extern const char *NiKomGetRootDir(void);
+extern const char *NiKomGetTmpDir(void);
+extern void NiKForbid(void);
+extern void NiKPermit(void);
 extern int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
 extern int32_t MatchPatternNoCase(const char *pat, const char *str);
 extern void handleRexxCommand(char *cmdName, struct RexxMsg *mess);
@@ -238,6 +248,90 @@ static void closeRexxFilesAtDepth(int depth) {
   }
 }
 
+static int hasParentTraversal(const char *path) {
+  const char *p = path;
+  while (*p != '\0') {
+    if (p[0] == '.' && p[1] == '.' &&
+        (p == path || p[-1] == '/') &&
+        (p[2] == '/' || p[2] == '\0')) {
+      return 1;
+    }
+    p++;
+  }
+  return 0;
+}
+
+static int hasPrefixDir(const char *path, const char *base) {
+  size_t blen;
+  if (base == NULL || base[0] == '\0') {
+    return 0;
+  }
+  blen = strlen(base);
+  while (blen > 1 && base[blen - 1] == '/') {
+    blen--;
+  }
+  if (blen == 1 && base[0] == '/') {
+    return path[0] == '/';
+  }
+  if (strncmp(path, base, blen) != 0) {
+    return 0;
+  }
+  return path[blen] == '\0' || path[blen] == '/';
+}
+
+static int isPathWithinSandbox(const char *resolvedPath) {
+  char rootReal[1024], tmpReal[1024], targetReal[1024], parentBuf[1024];
+  const char *rootDir = NiKomGetRootDir();
+  const char *tmpDir = NiKomGetTmpDir();
+  const char *rBase = rootDir;
+  const char *tBase = tmpDir;
+  size_t curLen;
+
+  if (resolvedPath == NULL || resolvedPath[0] == '\0' ||
+      hasParentTraversal(resolvedPath)) {
+    return 0;
+  }
+  if (rootDir != NULL && realpath(rootDir, rootReal) != NULL) {
+    rBase = rootReal;
+  }
+  if (tmpDir != NULL && realpath(tmpDir, tmpReal) != NULL) {
+    tBase = tmpReal;
+  }
+  if (realpath(resolvedPath, targetReal) != NULL) {
+    return hasPrefixDir(targetReal, rBase) || hasPrefixDir(targetReal, tBase);
+  }
+  curLen = strlen(resolvedPath);
+  if (curLen < sizeof(parentBuf)) {
+    memcpy(parentBuf, resolvedPath, curLen + 1);
+    for (;;) {
+      char *slash = strrchr(parentBuf, '/');
+      if (slash == NULL) {
+        break;
+      }
+      if (slash == parentBuf) {
+        parentBuf[1] = '\0';
+      } else {
+        *slash = '\0';
+      }
+      if (realpath(parentBuf, targetReal) != NULL) {
+        return hasPrefixDir(targetReal, rBase) || hasPrefixDir(targetReal, tBase);
+      }
+      if (slash == parentBuf) {
+        break;
+      }
+    }
+  }
+  return hasPrefixDir(resolvedPath, rBase) || hasPrefixDir(resolvedPath, tBase);
+}
+
+static int resolveRexxSandboxPath(const char *amigaPath, char *outBuf,
+                                  size_t outSize) {
+  if (!NiKomResolvePath(amigaPath, outBuf, outSize)) {
+    return 0;
+  }
+  return isPathWithinSandbox(outBuf);
+}
+
 static APIRET APIENTRY rexxBifOpen(PCSZ name, ULONG argc, PRXSTRING argv,
                                    PCSZ queuename, PRXSTRING retstr) {
   char *logical;
@@ -306,7 +400,7 @@ static APIRET APIENTRY rexxBifOpen(PCSZ name, ULONG argc, PRXSTRING argv,
     }
   }
 
-  if (!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+  if (!resolveRexxSandboxPath(path, resolved, sizeof(resolved))) {
     free(logical);
     free(path);
     free(modeStr);
@@ -651,7 +745,7 @@ static APIRET APIENTRY rexxBifExists(PCSZ name, ULONG argc, PRXSTRING argv,
     setRxCStr(retstr, "0");
     return RXFUNC_OK;
   }
-  if (NiKomResolvePath(path, resolved, sizeof(resolved)) &&
+  if (resolveRexxSandboxPath(path, resolved, sizeof(resolved)) &&
       stat(resolved, &st) == 0) {
     setRxCStr(retstr, "1");
   } else {
@@ -673,7 +767,7 @@ static APIRET APIENTRY rexxBifDelete(PCSZ name, ULONG argc, PRXSTRING argv,
     return 40;
   }
   path = dupRxString(&argv[0]);
-  if (path != NULL && NiKomResolvePath(path, resolved, sizeof(resolved))) {
+  if (path != NULL && resolveRexxSandboxPath(path, resolved, sizeof(resolved))) {
     if (unlink(resolved) == 0 || rmdir(resolved) == 0) {
       ok = 1;
     }
@@ -699,8 +793,8 @@ static APIRET APIENTRY rexxBifRename(PCSZ name, ULONG argc, PRXSTRING argv,
   oldPath = dupRxString(&argv[0]);
   newPath = dupRxString(&argv[1]);
   if (oldPath != NULL && newPath != NULL &&
-      NiKomResolvePath(oldPath, oldRes, sizeof(oldRes)) &&
-      NiKomResolvePath(newPath, newRes, sizeof(newRes))) {
+      resolveRexxSandboxPath(oldPath, oldRes, sizeof(oldRes)) &&
+      resolveRexxSandboxPath(newPath, newRes, sizeof(newRes))) {
     if (rename(oldRes, newRes) == 0) {
       ok = 1;
     }
@@ -723,7 +817,7 @@ static APIRET APIENTRY rexxBifMakeDir(PCSZ name, ULONG argc, PRXSTRING argv,
     return 40;
   }
   path = dupRxString(&argv[0]);
-  if (path != NULL && NiKomResolvePath(path, resolved, sizeof(resolved))) {
+  if (path != NULL && resolveRexxSandboxPath(path, resolved, sizeof(resolved))) {
     if (mkdir(resolved, 0755) == 0) {
       ok = 1;
     }
@@ -761,9 +855,11 @@ static APIRET APIENTRY nikomServerFunc(PCSZ name, ULONG argc, PRXSTRING argv,
     }
   }
 
+  NiKForbid();
   pthread_mutex_lock(&g_hostRexxMutex);
   handlerexx(&mess);
   pthread_mutex_unlock(&g_hostRexxMutex);
+  NiKPermit();
 
   for (i = 0; i < nArgs; i++) {
     free(argCopies[i]);
@@ -1059,7 +1155,7 @@ static FILE *openRedirectOut(const char *redirectPath) {
   if (redirectPath == NULL || strcasecmp(redirectPath, "nil:") == 0) {
     return NULL;
   }
-  if (!NiKomResolvePath(redirectPath, redRes, sizeof(redRes))) {
+  if (!resolveRexxSandboxPath(redirectPath, redRes, sizeof(redRes))) {
     return NULL;
   }
   return fopen(redRes, "w");
@@ -1232,7 +1328,7 @@ static int runAmigaDelete(char **args, int argCount, FILE *outFile,
       } else {
         strcpy(dirAmiga, ".");
       }
-      if (!NiKomResolvePath(dirAmiga, dirRes, sizeof(dirRes)) ||
+      if (!resolveRexxSandboxPath(dirAmiga, dirRes, sizeof(dirRes)) ||
           (dir = opendir(dirRes)) == NULL) {
         if (!quiet) rc = 5;
         continue;
@@ -1272,7 +1368,7 @@ static int runAmigaDelete(char **args, int argCount, FILE *outFile,
     } else {
       char resolved[1024], msg[1400];
       int ok;
-      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved))) {
+      if (!resolveRexxSandboxPath(args[i], resolved, sizeof(resolved))) {
         if (!quiet) rc = 5;
         continue;
       }
@@ -1329,7 +1425,9 @@ int PlatformRexxTryRunDelete(const char *cmd, char **outBuf, size_t *outLen) {
   }
   if (redirectPath != NULL) {
     outFile = openRedirectOut(redirectPath);
-    (void)runAmigaDelete(args, argCount, outFile, NULL, NULL);
+    if (strcasecmp(redirectPath, "nil:") == 0 || outFile != NULL) {
+      (void)runAmigaDelete(args, argCount, outFile, NULL, NULL);
+    }
     if (outFile != NULL) fclose(outFile);
   } else {
     (void)runAmigaDelete(args, argCount, NULL, outBuf, &len);
@@ -1379,14 +1477,19 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
 
   if (strcasecmp(args[0], "delete") == 0) {
     FILE *out = openRedirectOut(redirectPath);
-    rc = runAmigaDelete(args, argCount, out, NULL, NULL);
+    if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0 &&
+        out == NULL) {
+      rc = 10;
+    } else {
+      rc = runAmigaDelete(args, argCount, out, NULL, NULL);
+    }
     if (out != NULL) {
       fclose(out);
     }
   } else if (strcasecmp(args[0], "makedir") == 0) {
     for (i = 1; i < argCount; i++) {
       char resolved[1024];
-      if (!NiKomResolvePath(args[i], resolved, sizeof(resolved)) ||
+      if (!resolveRexxSandboxPath(args[i], resolved, sizeof(resolved)) ||
           (mkdir(resolved, 0755) != 0 && errno != EEXIST)) {
         rc = 10;
       }
@@ -1394,8 +1497,8 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
   } else if (strcasecmp(args[0], "copy") == 0) {
     char srcRes[1024], dstRes[1024];
     if (argCount < 3 ||
-        !NiKomResolvePath(args[1], srcRes, sizeof(srcRes)) ||
-        !NiKomResolvePath(args[2], dstRes, sizeof(dstRes)) ||
+        !resolveRexxSandboxPath(args[1], srcRes, sizeof(srcRes)) ||
+        !resolveRexxSandboxPath(args[2], dstRes, sizeof(dstRes)) ||
         copyFilePath(srcRes, dstRes) != 0) {
       rc = 10;
     }
@@ -1403,8 +1506,8 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
              strcasecmp(args[0], "move") == 0) {
     char srcRes[1024], dstRes[1024];
     if (argCount < 3 ||
-        !NiKomResolvePath(args[1], srcRes, sizeof(srcRes)) ||
-        !NiKomResolvePath(args[2], dstRes, sizeof(dstRes)) ||
+        !resolveRexxSandboxPath(args[1], srcRes, sizeof(srcRes)) ||
+        !resolveRexxSandboxPath(args[2], dstRes, sizeof(dstRes)) ||
         moveFilePath(srcRes, dstRes) != 0) {
       rc = 10;
     }
@@ -1424,12 +1527,13 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
       }
     }
     if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0) {
-      char redRes[1024];
-      if (NiKomResolvePath(redirectPath, redRes, sizeof(redRes))) {
-        out = fopen(redRes, "w");
+      out = openRedirectOut(redirectPath);
+      if (out == NULL) {
+        rc = 10;
       }
     }
-    if (dirArg != NULL && NiKomResolvePath(dirArg, dirRes, sizeof(dirRes)) &&
+    if (rc == 0 && dirArg != NULL &&
+        resolveRexxSandboxPath(dirArg, dirRes, sizeof(dirRes)) &&
         (dir = opendir(dirRes)) != NULL) {
       struct dirent *ent;
       while ((ent = readdir(dir)) != NULL) {
@@ -1456,7 +1560,10 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
     }
   } else if (strcasecmp(args[0], "info") == 0) {
     FILE *out = openRedirectOut(redirectPath);
-    if (out != NULL) {
+    if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0 &&
+        out == NULL) {
+      rc = 10;
+    } else if (out != NULL) {
       fprintf(out, "Mounted disks:\n");
       fprintf(out, "%-8s %6s %7s %7s %4s %4s  %-10s %s\n",
               "Unit", "Size", "Used", "Free", "Full", "Errs", "Status", "Name");
@@ -1466,7 +1573,10 @@ static APIRET APIENTRY nikomCommandSubcom(PRXSTRING command, PUSHORT flags,
     }
   } else if (strcasecmp(args[0], "avail") == 0) {
     FILE *out = openRedirectOut(redirectPath);
-    if (out != NULL) {
+    if (redirectPath != NULL && strcasecmp(redirectPath, "nil:") != 0 &&
+        out == NULL) {
+      rc = 10;
+    } else if (out != NULL) {
       unsigned long long total = 0, avail = 0, used = 0;
       if (readHostMemory(&total, &avail) && total >= avail) {
         used = total - avail;
@@ -1679,6 +1789,7 @@ int PlatformRexxInit(void) {
   return 1;
 }
 
+
 void PlatformRexxThreadCleanup(void) {
   if (g_rexxInitialized) {
     closeRexxFilesAtDepth(g_rexxDepth);
@@ -1710,7 +1821,8 @@ static FILE *openRexxScriptFile(const char *amigaPath, int cliMode,
   char cand[1100];
   FILE *fp;
 
-  if (!NiKomResolvePath(amigaPath, base, sizeof(base))) {
+  if (!NiKomResolvePath(amigaPath, base, sizeof(base)) ||
+      (!cliMode && !isPathWithinSandbox(base))) {
     return NULL;
   }
   if ((fp = tryOpenRexxPath(base, resolvedOut, resolvedSize)) != NULL) {

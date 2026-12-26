@@ -21,6 +21,7 @@ void PlatformIPCReply(struct NiKMess *msg);
 void PlatformIPCRegisterNode(int nodeId, int *nodestatePtr);
 void PlatformIPCUnregisterNode(int nodeId);
 int PlatformIPCSetNodeState(int nodeId, int state);
+int PlatformIPCIsNodeActive(int nodeId);
 
 void NiKForbid(void);
 void NiKPermit(void);

@@ -203,6 +203,17 @@ int PlatformIPCSetNodeState(int nodeId, int state) {
   return ok;
 }
 
+int PlatformIPCIsNodeActive(int nodeId) {
+  int active = 0;
+  if (nodeId < 0 || nodeId >= MAXNOD) {
+    return 0;
+  }
+  pthread_mutex_lock(&g_nodesMutex);
+  active = (g_nodeStates[nodeId] != NULL);
+  pthread_mutex_unlock(&g_nodesMutex);
+  return active;
+}
+
 void NiKForbid(void) {
   pthread_once(&g_forbidOnce, initForbidMutex);
   pthread_mutex_lock(&g_forbidMutex);

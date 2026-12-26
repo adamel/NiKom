@@ -34,6 +34,8 @@ extern const char *NiKomGetRootDir(void);
 extern const char *NiKomGetTmpDir(void);
 extern void NiKForbid(void);
 extern void NiKPermit(void);
+extern int PlatformIPCIsNodeActive(int nodeId);
+extern void Matrix2NiKom(void);
 extern int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen);
 extern int32_t MatchPatternNoCase(const char *pat, const char *str);
 extern void handleRexxCommand(char *cmdName, struct RexxMsg *mess);
@@ -826,6 +828,126 @@ static APIRET APIENTRY rexxBifMakeDir(PCSZ name, ULONG argc, PRXSTRING argv,
   }
   free(path);
   setRxCStr(retstr, ok ? "1" : "0");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifAddLib(PCSZ name, ULONG argc, PRXSTRING argv,
+                                     PCSZ queuename, PRXSTRING retstr) {
+  (void)name;
+  (void)argv;
+  (void)queuename;
+  if (argc < 2 || argc > 4) {
+    return 40;
+  }
+  setRxCStr(retstr, "1");
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxBifShow(PCSZ name, ULONG argc, PRXSTRING argv,
+                                   PCSZ queuename, PRXSTRING retstr) {
+  const char *items[96];
+  char nodePorts[32][24];
+  int count = 0, i, opt, caseInsensitive = 0;
+
+  (void)name;
+  (void)queuename;
+  if (argc < 1 || argc > 3 || argv[0].strptr == NULL || argv[0].strlength == 0) {
+    return 40;
+  }
+  opt = toupper((unsigned char)argv[0].strptr[0]);
+  if (opt == 'L') {
+    items[count++] = "rexxsupport.library";
+    items[count++] = "nikom.library";
+    caseInsensitive = 1;
+  } else if (opt == 'P') {
+    items[count++] = "REXX";
+    items[count++] = "NIKOMREXXHOST";
+    items[count++] = "NiKomPort";
+    items[count++] = "NiKomPermit";
+    for (i = 0; i < 32; i++) {
+      if (PlatformIPCIsNodeActive(i)) {
+        snprintf(nodePorts[i], sizeof(nodePorts[i]), "NiKomRexx%d", i);
+        items[count++] = nodePorts[i];
+      }
+    }
+  } else if (opt == 'F') {
+    for (i = 0; i < MAX_REXX_FILES && count < 96; i++) {
+      if (g_rexxFiles[i].inUse) {
+        items[count++] = g_rexxFiles[i].logicalName;
+      }
+    }
+  } else if (opt == 'C') {
+    count = 0;
+  } else {
+    return 40;
+  }
+
+  if (argc >= 2 && argv[1].strptr != NULL) {
+    char *target = dupRxString(&argv[1]);
+    int found = 0;
+    if (target != NULL) {
+      for (i = 0; i < count; i++) {
+        int match = caseInsensitive ? (strcasecmp(items[i], target) == 0)
+                                    : (strcmp(items[i], target) == 0);
+        if (match) {
+          found = 1;
+          break;
+        }
+      }
+      free(target);
+    }
+    setRxCStr(retstr, found ? "1" : "0");
+    return RXFUNC_OK;
+  }
+
+  {
+    char sep = ' ';
+    size_t total = 0, pos = 0;
+    char *buf;
+
+    if (argc >= 3 && argv[2].strptr != NULL && argv[2].strlength > 0) {
+      sep = argv[2].strptr[0];
+    }
+    for (i = 0; i < count; i++) {
+      total += strlen(items[i]) + (i > 0 ? 1 : 0);
+    }
+    if (total == 0) {
+      setRxString(retstr, "", 0);
+      return RXFUNC_OK;
+    }
+    buf = (char *)malloc(total);
+    if (buf == NULL) {
+      setRxString(retstr, "", 0);
+      return RXFUNC_OK;
+    }
+    for (i = 0; i < count; i++) {
+      size_t slen = strlen(items[i]);
+      if (i > 0) {
+        buf[pos++] = sep;
+      }
+      memcpy(buf + pos, items[i], slen);
+      pos += slen;
+    }
+    setRxString(retstr, buf, pos);
+    free(buf);
+  }
+  return RXFUNC_OK;
+}
+
+static APIRET APIENTRY rexxMatrix2NiKom(PCSZ name, ULONG argc, PRXSTRING argv,
+                                        PCSZ queuename, PRXSTRING retstr) {
+  (void)name;
+  (void)argv;
+  (void)queuename;
+  if (argc != 0) {
+    return 40;
+  }
+  NiKForbid();
+  pthread_mutex_lock(&g_hostRexxMutex);
+  Matrix2NiKom();
+  pthread_mutex_unlock(&g_hostRexxMutex);
+  NiKPermit();
+  setRxCStr(retstr, "0");
   return RXFUNC_OK;
 }
 
@@ -1887,6 +2009,9 @@ int PlatformRexxInit(void) {
   RexxRegisterFunctionExe("DELETE", rexxBifDelete);
   RexxRegisterFunctionExe("RENAME", rexxBifRename);
   RexxRegisterFunctionExe("MAKEDIR", rexxBifMakeDir);
+  RexxRegisterFunctionExe("ADDLIB", rexxBifAddLib);
+  RexxRegisterFunctionExe("SHOW", rexxBifShow);
+  RexxRegisterFunctionExe("MATRIX2NIKOM", rexxMatrix2NiKom);
 
   for (i = 0; g_serverRexxFuncs[i] != NULL; i++) {
     RexxRegisterFunctionExe(g_serverRexxFuncs[i], nikomServerFunc);

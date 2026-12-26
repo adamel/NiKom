@@ -6,6 +6,21 @@ AR = ar
 ARFLAGS = rcs
 RM = rm -f
 MKDIR_P = mkdir -p
+FLEXCAT ?= flexcat
+FLEXCATSD ?=
+ifeq ($(FLEXCATSD),)
+FLEXCAT_SD_FILE ?= $(firstword $(wildcard \
+	/usr/lib/flexcat/CatComp_h.sd \
+	/usr/local/lib/flexcat/CatComp_h.sd \
+	/usr/share/flexcat/CatComp_h.sd \
+	$(HOME)/inst/lib/flexcat/CatComp_h.sd \
+	$(HOME)/lib/flexcat/CatComp_h.sd) CatComp_h.sd)
+else
+FLEXCAT_SD_FILE ?= $(FLEXCATSD)CatComp_h.sd
+endif
+
+CATALOG_HEADER = Include/CatalogDefaults.h
+CATALOG_SV = Catalogs/svenska/NiKom.catalog
 
 INCLUDES = -IInclude -IPlatform -IUtilLib -INiKomLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
@@ -23,8 +38,10 @@ endif
 
 HAVE_REGINA ?= 1
 ifeq ($(HAVE_REGINA),1)
-REXX_CFLAGS = -DNIKOM_HAVE_REGINA
-REXX_LIBS = -lregina
+REGINA_CFLAGS := $(shell command -v regina-config >/dev/null 2>&1 && regina-config --cflags)
+REGINA_LIBS := $(shell command -v regina-config >/dev/null 2>&1 && regina-config --libs)
+REXX_CFLAGS = -DNIKOM_HAVE_REGINA $(REGINA_CFLAGS)
+REXX_LIBS = $(if $(strip $(REGINA_LIBS)),$(REGINA_LIBS),-lregina)
 else
 REXX_CFLAGS =
 REXX_LIBS =
@@ -161,9 +178,20 @@ FIDO_BIN = $(FIDO_OBJDIR)/NiKomFido
 RX_OBJDIR = Tools/NiKomRx/build-linux
 RX_BIN = $(RX_OBJDIR)/nikom-rx
 
-.PHONY: all platform util nikomlib nodes daemon tools clean
+.PHONY: all catalogs platform util nikomlib nodes daemon tools clean
 
-all: platform util nikomlib nodes $(NIKOMD_BIN) tools
+all: catalogs platform util nikomlib nodes $(NIKOMD_BIN) tools
+
+catalogs: $(CATALOG_HEADER) $(CATALOG_SV)
+
+$(CATALOG_HEADER): Catalogs/NiKom.cd
+	$(FLEXCAT) $< $@=$(FLEXCAT_SD_FILE) QUIET || [ $$? -eq 5 ]
+	test -s $@
+
+$(CATALOG_SV): Catalogs/NiKom.cd Catalogs/NiKom_svenska.ct
+	$(MKDIR_P) Catalogs/svenska
+	$(FLEXCAT) Catalogs/NiKom.cd Catalogs/NiKom_svenska.ct CATALOG $@ QUIET || [ $$? -eq 5 ]
+	test -s $@
 
 daemon: $(NIKOMD_BIN)
 
@@ -210,6 +238,8 @@ $(NIKOMLIB_OBJDIR)/PlatformNiKomLib.o: Platform/PlatformNiKomLib.c | $(NIKOMLIB_
 
 $(NODES_OBJDIR):
 	$(MKDIR_P) $(NODES_OBJDIR)
+
+$(NODES_OBJS) $(EMBED_OBJDIR)/nikomd.o: $(CATALOG_HEADER)
 
 $(NODES_LIB): $(NODES_OBJS)
 	$(AR) $(ARFLAGS) $@ $(NODES_OBJS)

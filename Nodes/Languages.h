@@ -5,6 +5,12 @@
 #include "PlatformLocale.h"
 #endif
 #include "NiKomStr.h"
+#ifndef NiKom_NUMBERS
+#define NiKom_NUMBERS
+#endif
+#ifndef NiKom_STRINGS
+#define NiKom_STRINGS
+#endif
 #include "CatalogDefaults.h"
 
 #define CATSTR(foo) GetCatalogStr(g_Catalog, foo, foo ## _STR)

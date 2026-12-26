@@ -21,6 +21,8 @@ BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  regina-rexx-devel
 BuildRequires:  systemd-rpm-macros
+Recommends:     lrzsz
+Suggests:       lha, unzip
 
 %{?systemd_ordering}
 OrderWithRequires(pre): systemd
@@ -28,8 +30,9 @@ OrderWithRequires(pre): systemd
 %description
 NiKom is a classic Amiga KOM/BBS system. This package provides the native
 multi-threaded POSIX daemon (nikomd), database initializer (InitNiKom),
-administrative CLI tools (SetNodeState, CryptPasswords, NiKomFido),
-localization catalogs, and distribution skeleton files. It is binary
+administrative CLI tools (SetNodeState, CryptPasswords, NiKomFido,
+nikom-rx, nikom-run), localization catalogs, door examples, and
+distribution skeleton files. It is binary
 compatible with Amiga m68k 32-bit big-endian NiKom .dat files.
 
 %prep
@@ -65,6 +68,10 @@ install -m 0644 Catalogs/svenska/NiKom.catalog \
 cp -a DistrSkeleton %{buildroot}%{_datadir}/nikom/
 find %{buildroot}%{_datadir}/nikom/DistrSkeleton -type d -exec chmod 0755 {} +
 find %{buildroot}%{_datadir}/nikom/DistrSkeleton -type f -exec chmod 0644 {} +
+
+cp -a Extras %{buildroot}%{_datadir}/nikom/
+find %{buildroot}%{_datadir}/nikom/Extras -type d -exec chmod 0755 {} +
+find %{buildroot}%{_datadir}/nikom/Extras -type f -exec chmod 0644 {} +
 
 install -d -m 0755 %{buildroot}%{_datadir}/nikom/scripts
 install -m 0755 scripts/normalize-case.sh %{buildroot}%{_datadir}/nikom/scripts/

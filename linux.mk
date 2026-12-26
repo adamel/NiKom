@@ -47,8 +47,25 @@ REXX_CFLAGS =
 REXX_LIBS =
 endif
 
-PLATFORM_CFLAGS = -std=gnu89 -pthread -Wall -Wextra -O2 $(DEFINES) $(INCLUDES)
-UTIL_CFLAGS = -std=gnu89 -pthread -fno-strict-aliasing -fsigned-char -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
+OPTFLAGS ?= -O2 -g
+EXTRA_CFLAGS ?=
+EXTRA_LDFLAGS ?=
+
+ifeq ($(SANITIZE),1)
+SANITIZE_FLAGS ?= -fsanitize=address,undefined
+SANITIZE_CC_OK := $(shell printf 'int main(void){return 0;}\n' | $(CC) $(SANITIZE_FLAGS) -x c - -o /dev/null >/dev/null 2>&1 && echo 1 || echo 0)
+ifeq ($(SANITIZE_CC_OK),0)
+ifneq ($(shell command -v clang 2>/dev/null),)
+CC = clang
+endif
+endif
+OPTFLAGS = -O1 -g -fno-omit-frame-pointer
+EXTRA_CFLAGS += $(SANITIZE_FLAGS)
+EXTRA_LDFLAGS += $(SANITIZE_FLAGS)
+endif
+
+PLATFORM_CFLAGS = -std=gnu89 -pthread -Wall -Wextra $(OPTFLAGS) $(DEFINES) $(INCLUDES) $(EXTRA_CFLAGS)
+UTIL_CFLAGS = -std=gnu89 -pthread -fno-strict-aliasing -fsigned-char -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts $(OPTFLAGS) $(DEFINES) $(INCLUDES) $(EXTRA_CFLAGS)
 NIKOMLIB_CFLAGS = $(UTIL_CFLAGS) -funsigned-char -DNIKOMLIB=1 -INiKomLib
 
 PLATFORM_SRCS = \
@@ -275,37 +292,37 @@ $(EMBED_OBJDIR)/nikomd.o: Platform/nikomd.c | $(EMBED_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@
 
 $(NIKOMD_BIN): $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB)
-	$(CC) -pthread $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(LINK_GROUP_START) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) $(LINK_GROUP_END) $(REXX_LIBS) -lm -o $@
+	$(CC) -pthread $(LDFLAGS) $(EXTRA_LDFLAGS) $(EMBED_OBJDIR)/nikomd.o $(EMBED_OBJDIR)/PlatformRexx.o $(EMBED_SERVER_OBJS) $(LINK_GROUP_START) $(NODES_LIB) $(NIKOMLIB_LIB) $(UTIL_LIB) $(PLATFORM_LIB) $(LINK_GROUP_END) $(REXX_LIBS) -lm -o $@
 
 $(INIT_OBJDIR):
 	$(MKDIR_P) $(INIT_OBJDIR)
 
 $(INIT_BIN): InitNiKom/InitNiKom.c $(PLATFORM_LIB) | $(INIT_OBJDIR)
-	$(CC) $(UTIL_CFLAGS) InitNiKom/InitNiKom.c $(PLATFORM_LIB) -o $@
+	$(CC) $(UTIL_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) InitNiKom/InitNiKom.c $(PLATFORM_LIB) -o $@
 
 $(SETNODE_OBJDIR):
 	$(MKDIR_P) $(SETNODE_OBJDIR)
 
 $(SETNODE_BIN): Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) | $(SETNODE_OBJDIR)
-	$(CC) $(UTIL_CFLAGS) Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) -o $@
+	$(CC) $(UTIL_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) Tools/SetNodeState/SetNodeState.c $(PLATFORM_LIB) -o $@
 
 $(CRYPT_OBJDIR):
 	$(MKDIR_P) $(CRYPT_OBJDIR)
 
 $(CRYPT_BIN): Tools/CryptPasswords/CryptPasswords.c NiKomLib/FCrypt.c $(PLATFORM_LIB) | $(CRYPT_OBJDIR)
-	$(CC) $(UTIL_CFLAGS) Tools/CryptPasswords/CryptPasswords.c NiKomLib/FCrypt.c $(PLATFORM_LIB) -o $@
+	$(CC) $(UTIL_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) Tools/CryptPasswords/CryptPasswords.c NiKomLib/FCrypt.c $(PLATFORM_LIB) -o $@
 
 $(FIDO_OBJDIR):
 	$(MKDIR_P) $(FIDO_OBJDIR)
 
 $(FIDO_BIN): Tools/NiKomFido/NiKomFido.c $(PLATFORM_LIB) | $(FIDO_OBJDIR)
-	$(CC) $(UTIL_CFLAGS) Tools/NiKomFido/NiKomFido.c $(PLATFORM_LIB) -o $@
+	$(CC) $(UTIL_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) Tools/NiKomFido/NiKomFido.c $(PLATFORM_LIB) -o $@
 
 $(RX_OBJDIR):
 	$(MKDIR_P) $(RX_OBJDIR)
 
 $(RX_BIN): Tools/NiKomRx/nikom-rx.c $(PLATFORM_LIB) | $(RX_OBJDIR)
-	$(CC) $(UTIL_CFLAGS) Tools/NiKomRx/nikom-rx.c $(PLATFORM_LIB) -o $@
+	$(CC) $(UTIL_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) Tools/NiKomRx/nikom-rx.c $(PLATFORM_LIB) -o $@
 
 clean:
 	$(RM) $(PLATFORM_OBJS) $(PLATFORM_LIB) $(NIKOMD_BIN)

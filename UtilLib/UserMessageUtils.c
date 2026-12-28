@@ -26,7 +26,7 @@ int linkSayString(struct SayString *newSayString, int userDataSlot) {
   }
 }
 
-int addSayString(int userDataSlot, int fromUserId, char *str) {
+int addSayString(int userDataSlot, int fromUserId, char *str, int messageType) {
   struct SayString *newSayString;
   int ret;
 
@@ -41,6 +41,7 @@ int addSayString(int userDataSlot, int fromUserId, char *str) {
   }
   newSayString->fromuser = fromUserId;
   newSayString->timestamp = time(NULL);
+  newSayString->messageType = messageType;
   strncpy(newSayString->text, str, MAXSAYTKN - 1);
   newSayString->text[MAXSAYTKN - 1] = 0;
 
@@ -75,7 +76,7 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
       ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
       return 3;
     }
-    ret = addSayString(slot, fromUserId, str);
+    ret = addSayString(slot, fromUserId, str, messageType);
     ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
     return ret;
   }
@@ -98,7 +99,7 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
       continue;
     }
     if(!hasSentToUser(Servermem->nodeInfo[i].userLoggedIn, sentUsers)) {
-      addSayString(slot, fromUserId, str);
+      addSayString(slot, fromUserId, str, messageType);
     }
   }
   ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);

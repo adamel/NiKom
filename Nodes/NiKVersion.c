@@ -11,6 +11,7 @@
 #endif
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include "NiKomFuncs.h"
 #include "NiKomLib.h"
 #include "NiKomStr.h"
@@ -38,8 +39,15 @@ char dosversion[]="\0$VER: NiKomCon/Ser " NIKRELEASE " " __DATE__;
 #endif
 
 void DisplayVersionInfo(void) {
-  SendString("\n\n\rNiKom " NIKRELEASE NIKOM_PLATFORM_SUFFIX
-             " © Niklas Lindholm & contributors 1990-2023\r\n");
+#ifdef NIKOM_GIT_HASH
+  const char *gitSuffix = (NIKOM_GIT_HASH[0] != '\0' && strstr(NIKRELEASE, "dev") != NULL)
+    ? "+" NIKOM_GIT_HASH
+    : "";
+#else
+  const char *gitSuffix = "";
+#endif
+  SendString("\n\n\rNiKom " NIKRELEASE "%s" NIKOM_PLATFORM_SUFFIX
+             " © Niklas Lindholm & contributors 1990-2023\r\n", gitSuffix);
   SendString("  KOM node      built " __DATE__ " " __TIME__ "\r\n");
   SendString("  Server        built %s\r\n",Servermem->serverBuildTime);
   SendString("  nikom.library built %s\r\n", GetBuildTime());

@@ -9,6 +9,8 @@ MKDIR_P = mkdir -p
 
 INCLUDES = -IInclude -IPlatform -IUtilLib -INiKomLib
 DEFINES = -D_POSIX_C_SOURCE=200809L
+GIT_HASH ?= $(shell git rev-parse --short HEAD 2>/dev/null)
+NIKVERSION_CFLAGS = $(if $(strip $(GIT_HASH)),-DNIKOM_GIT_HASH=\"$(strip $(GIT_HASH))\")
 
 PLATFORM_CFLAGS = -std=gnu89 -pthread -Wall -Wextra -O2 $(DEFINES) $(INCLUDES)
 UTIL_CFLAGS = -std=gnu89 -pthread -fno-strict-aliasing -fsigned-char -Wall -Wextra -Wno-unused -Wno-sign-compare -Wno-char-subscripts -O2 $(DEFINES) $(INCLUDES)
@@ -147,6 +149,9 @@ $(NODES_OBJDIR):
 
 $(NODES_LIB): $(NODES_OBJS)
 	$(AR) $(ARFLAGS) $@ $(NODES_OBJS)
+
+$(NODES_OBJDIR)/NiKVersion.o: Nodes/NiKVersion.c | $(NODES_OBJDIR)
+	$(CC) $(NODES_CFLAGS) $(NIKVERSION_CFLAGS) -c $< -o $@
 
 $(NODES_OBJDIR)/%.o: Nodes/%.c | $(NODES_OBJDIR)
 	$(CC) $(NODES_CFLAGS) -c $< -o $@

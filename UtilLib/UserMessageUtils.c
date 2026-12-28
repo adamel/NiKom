@@ -30,6 +30,9 @@ int addSayString(int userDataSlot, int fromUserId, char *str) {
   struct SayString *newSayString;
   int ret;
 
+  if(userDataSlot < 0 || userDataSlot >= MAXNOD) {
+    return 0;
+  }
   if((newSayString = AllocMem(sizeof(struct SayString), MEMF_CLEAR | MEMF_PUBLIC)) == NULL) {
     LogEvent(SYSTEM_LOG, ERROR, "Can't allocate %d bytes for a user message.",
              sizeof(struct SayString));
@@ -64,13 +67,17 @@ int hasSentToUser(int userId, int sentUsers[]) {
 
 
 int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
-  int slot, sentUsers[MAXNOD], i;
+  int slot, sentUsers[MAXNOD], i, ret;
 
+  ObtainSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
   if(toUserId != -1) {
     if((slot = FindUserDataSlot(toUserId)) == -1) {
+      ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
       return 3;
     }
-    return addSayString(slot, fromUserId, str);
+    ret = addSayString(slot, fromUserId, str);
+    ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
+    return ret;
   }
 
   for(i = 0; i < MAXNOD; i++) {
@@ -84,6 +91,9 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
       continue;
     }
     slot = Servermem->nodeInfo[i].userDataSlot;
+    if(slot < 0 || slot >= MAXNOD) {
+      continue;
+    }
     if((messageType & NIK_MESSAGETYPE_LOGNOTIFY) && (Servermem->userData[slot].flaggor & NOLOGNOTIFY)) {
       continue;
     }
@@ -91,12 +101,16 @@ int SendUserMessage(int fromUserId, int toUserId, char *str, int messageType) {
       addSayString(slot, fromUserId, str);
     }
   }
+  ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
   return 1;
 }
 
 struct SayString *UnLinkUserMessages(int userDataSlot) {
   struct SayString *ret;
 
+  if(userDataSlot < 0 || userDataSlot >= MAXNOD) {
+    return NULL;
+  }
   if(Servermem->waitingSayMessages[userDataSlot] == NULL) {
     return NULL;
   }
@@ -108,6 +122,9 @@ struct SayString *UnLinkUserMessages(int userDataSlot) {
 }
 
 int HasUnreadUserMessages(int userDataSlot) {
+  if(userDataSlot < 0 || userDataSlot >= MAXNOD) {
+    return FALSE;
+  }
   return Servermem->waitingSayMessages[userDataSlot] != NULL;
 }
 

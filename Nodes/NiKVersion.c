@@ -27,8 +27,18 @@ char dosversion[]="\0$VER: NiKomCon/Ser " NIKRELEASE " " __AMIGADATE__;
 char dosversion[]="\0$VER: NiKomCon/Ser " NIKRELEASE " " __DATE__;
 #endif
 
+#if defined(NIKOM_AMIGA)
+#define NIKOM_PLATFORM_SUFFIX ""
+#elif defined(__linux__)
+#define NIKOM_PLATFORM_SUFFIX " (Linux)"
+#elif defined(__APPLE__)
+#define NIKOM_PLATFORM_SUFFIX " (macOS)"
+#else
+#define NIKOM_PLATFORM_SUFFIX " (POSIX)"
+#endif
+
 void DisplayVersionInfo(void) {
-  SendString("\n\n\rNiKom " NIKRELEASE
+  SendString("\n\n\rNiKom " NIKRELEASE NIKOM_PLATFORM_SUFFIX
              " © Niklas Lindholm & contributors 1990-2023\r\n");
   SendString("  KOM node      built " __DATE__ " " __TIME__ "\r\n");
   SendString("  Server        built %s\r\n",Servermem->serverBuildTime);

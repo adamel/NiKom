@@ -97,6 +97,26 @@
   MSG_SAY_LOGGED_IN and MSG_SAY_LOGGED_OUT.
 - Added BAMTEST_LONG, BAMSET_LONG, and BAMCLEAR_LONG for long flag and
   group bitmasks and changed editgrupp() to accept long *.
+- Updated the copyright year in DisplayVersionInfo() to 1990-2026.
+- Added native Linux and macOS builds via linux.mk (with flexcat catalog
+  generation, optional SANITIZE=1, and LINUX.md documentation).
+- Added the multi-threaded nikomd Telnet daemon with embedded server,
+  pthread IPC, recursive POSIX semaphores, stderr logging, and
+  Unix-socket CLI control (SetNodeState, RUNREXX, nikom-rx).
+- Added endian-safe big-endian .dat serialization compatible with the
+  AmigaOS on-disk format.
+- Ported InitNiKom, CryptPasswords, NiKomFido, and an IFF CTLG .catalog
+  reader to Linux and macOS.
+- Added embedded Regina REXX support (PlatformRexx) with sandboxing,
+  Matrix2NiKom/ADDLIB/SHOW support, and example Zork/NetHack scripts.
+- Added POSIX PTY support for ExecFifo (runfifo/runrawfifo) and ZMODEM
+  file transfers via lrzsz (including OFFDOWN).
+- Added case-normalization script, systemd unit, and RPM packaging.
+- Included platform label ((Linux), (macOS), (POSIX)) and short git
+  commit hash on dev builds in the Version command output.
+- Implemented TelNode<N>.cfg/SerNode.cfg loading (NODEID, INACTIVETIME,
+  KEEPALIVEMINUTES), keepalive output, and 61-second HandleHeartBeat()
+  user-data saves in Platform/PlatformIO.c and nikomd.
 
 ---------------------------------------------------------------------------
                          NiKom v2.6.0, 2021-05-08

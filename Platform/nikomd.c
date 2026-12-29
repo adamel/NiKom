@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -94,7 +95,7 @@ extern NIKOM_TLS struct Inloggning Statstr;
 extern NIKOM_TLS struct MinList aliaslist;
 extern NIKOM_TLS struct MinList edit_list;
 extern NIKOM_TLS struct Header readhead, sparhead;
-extern NIKOM_TLS char commandhistory[];
+extern NIKOM_TLS char commandhistory[10][1025];
 extern NIKOM_TLS char inmat[];
 extern NIKOM_TLS char *argument;
 extern NIKOM_TLS int nodnr, nodestate;
@@ -112,13 +113,123 @@ NIKOM_TLS char outbuffer[1200], nodid[20];
 NIKOM_TLS struct User g_preLoginUserData;
 NIKOM_TLS struct UnreadTexts g_newUserUnreadTexts;
 struct Window *NiKwind = NULL;
-char rexxportnamn[15], nikomnodeportnamn[15];
+
+struct ActiveWorker {
+  pthread_t thread;
+  int clientFd;
+  int finished;
+  struct ActiveWorker *next;
+};
+
+static pthread_mutex_t g_workersMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_workersCond = PTHREAD_COND_INITIALIZER;
+static struct ActiveWorker *g_workers = NULL;
 
 static volatile sig_atomic_t g_stopDaemon = 0;
+static int g_wakeupPipe[2] = { -1, -1 };
 
-static void handleSignal(int sig) {
-  (void)sig;
+static void wakeMainLoop(void) {
+  if (g_wakeupPipe[1] >= 0) {
+    char b = 'x';
+    (void)write(g_wakeupPipe[1], &b, 1);
+  }
+}
+
+static void requestDaemonStop(void) {
   g_stopDaemon = 1;
+  wakeMainLoop();
+}
+
+static void *signalThreadMain(void *arg) {
+  sigset_t *set = (sigset_t *)arg;
+  int sig = 0;
+  if (sigwait(set, &sig) == 0) {
+    requestDaemonStop();
+  }
+  return NULL;
+}
+
+static void markWorkerFinished(struct ActiveWorker *w) {
+  pthread_mutex_lock(&g_workersMutex);
+  w->clientFd = -1;
+  w->finished = 1;
+  pthread_cond_broadcast(&g_workersCond);
+  pthread_mutex_unlock(&g_workersMutex);
+}
+
+static void reapFinishedWorkers(void) {
+  struct ActiveWorker **pp, *doneList = NULL, *it;
+
+  pthread_mutex_lock(&g_workersMutex);
+  pp = &g_workers;
+  while (*pp != NULL) {
+    if ((*pp)->finished) {
+      struct ActiveWorker *cur = *pp;
+      *pp = cur->next;
+      cur->next = doneList;
+      doneList = cur;
+    } else {
+      pp = &(*pp)->next;
+    }
+  }
+  pthread_mutex_unlock(&g_workersMutex);
+
+  while (doneList != NULL) {
+    it = doneList;
+    doneList = it->next;
+    pthread_join(it->thread, NULL);
+    free(it);
+  }
+}
+
+static void shutdownAndJoinAllWorkers(void) {
+  int i;
+  struct timespec ts;
+  struct ActiveWorker *it;
+
+  for (i = 0; i < MAXNOD; i++) {
+    PlatformIPCSetNodeState(i, NIKSTATE_AUTOLOGOUT);
+  }
+
+  pthread_mutex_lock(&g_workersMutex);
+  if (g_workers != NULL) {
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 300000000L;
+    if (ts.tv_nsec >= 1000000000L) {
+      ts.tv_sec += 1;
+      ts.tv_nsec -= 1000000000L;
+    }
+    while (g_workers != NULL) {
+      int anyRunning = 0;
+      for (it = g_workers; it != NULL; it = it->next) {
+        if (!it->finished) {
+          anyRunning = 1;
+          break;
+        }
+      }
+      if (!anyRunning) {
+        break;
+      }
+      if (pthread_cond_timedwait(&g_workersCond, &g_workersMutex, &ts) == ETIMEDOUT) {
+        break;
+      }
+    }
+    for (it = g_workers; it != NULL; it = it->next) {
+      if (!it->finished && it->clientFd >= 0) {
+        (void)shutdown(it->clientFd, SHUT_RDWR);
+      }
+    }
+  }
+  it = g_workers;
+  g_workers = NULL;
+  pthread_mutex_unlock(&g_workersMutex);
+
+  while (it != NULL) {
+    struct ActiveWorker *next = it->next;
+    pthread_join(it->thread, NULL);
+    free(it);
+    it = next;
+  }
 }
 
 static void freealiasmem(void) {
@@ -167,6 +278,7 @@ static int openListenSocket(const char *bindAddr, int port) {
     if (fd < 0) {
       continue;
     }
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
     if (ai->ai_family == AF_INET6) {
       struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)ai->ai_addr;
@@ -192,14 +304,15 @@ static void *serverThreadMain(void *arg) {
 }
 
 static void *nodeThreadMain(void *arg) {
-  int clientFd = *(int *)arg;
-  int going, forsok, newUser, tmpUserId;
+  struct ActiveWorker *worker = (struct ActiveWorker *)arg;
+  int clientFd = worker->clientFd;
+  int going, forsok, newUser, tmpUserId, slotRes, maxTries;
   long tid;
   char tellstr[100];
 
-  free(arg);
+  (void)fcntl(clientFd, F_SETFD, FD_CLOEXEC);
 
-  /* Reset per-node state for this session. */
+  /* Reset per-node state for this connection. */
   nodnr = -1;
   nodestate = 0;
   inloggad = -1;
@@ -216,24 +329,27 @@ static void *nodeThreadMain(void *arg) {
   senast_text_mote = -1;
   senast_brev_nr = -1;
   senast_brev_anv = -1;
+  g_Catalog = NULL;
   argument = "";
   memset(&Statstr, 0, sizeof(Statstr));
   memset(&g_preLoginUserData, 0, sizeof(g_preLoginUserData));
   memset(&g_newUserUnreadTexts, 0, sizeof(g_newUserUnreadTexts));
-  memset(commandhistory, 0, 1024);
+  memset(commandhistory, 0, sizeof(commandhistory));
   NewList((struct List *)&aliaslist);
   NewList((struct List *)&edit_list);
 
   PlatformIOSetClientFd(clientFd, 1);
   if (!initnode(NODSER)) {
     close(clientFd);
+    markWorkerFinished(worker);
     return NULL;
   }
   PlatformIPCRegisterNode(nodnr, &nodestate);
   if (!OpenIO(NULL)) {
     PlatformIPCUnregisterNode(nodnr);
-  shutdownnode(NODSER);
+    shutdownnode(NODSER);
     close(clientFd);
+    markWorkerFinished(worker);
     return NULL;
   }
 
@@ -257,124 +373,186 @@ static void *nodeThreadMain(void *arg) {
   Servermem->nodeInfo[nodnr].connectBps = 57600;
   Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
 
-  if (Servermem->cfg->ar.preinlogg) {
-    sendautorexx(Servermem->cfg->ar.preinlogg);
-  }
-  sendfile("NiKom:Texter/Login.txt");
-  going = TRUE;
-  newUser = FALSE;
-  tmpUserId = -1;
-  while (going && !ImmediateLogout() && !ConnectionLost()) {
+  do {
+    nodestate = 0;
+    inloggad = -1;
+    g_userDataSlot = -1;
+    mote2 = -1;
+    area2 = 0;
+    radcnt = 0;
+    rad = 0;
+    nu_skrivs = 0;
+    senast_text_typ = 0;
+    senast_text_nr = -1;
+    senast_text_mote = -1;
+    senast_brev_nr = -1;
+    senast_brev_anv = -1;
+    argument = "";
+    memset(&Statstr, 0, sizeof(Statstr));
+    memset(&g_preLoginUserData, 0, sizeof(g_preLoginUserData));
+    memset(&g_newUserUnreadTexts, 0, sizeof(g_newUserUnreadTexts));
+    memset(commandhistory, 0, sizeof(commandhistory));
+    g_preLoginUserData.flaggor = Servermem->cfg->defaultflags;
+    g_preLoginUserData.chrset = CHRS_LATIN1;
+    Servermem->nodeInfo[nodnr].userLoggedIn = -2;
+    Servermem->nodeInfo[nodnr].action = 0;
+    Servermem->nodeInfo[nodnr].currentActivity = NULL;
     Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
-    SendStringNoBrk("\r\nName: ");
-    getstring(EKO, 40, NULL);
+    StartHeartBeat(TRUE);
+
+    sendfile("NiKom:Texter/Login.txt");
+    if (Servermem->cfg->ar.preinlogg) {
+      sendautorexx(Servermem->cfg->ar.preinlogg);
+    }
+    g_preLoginUserData.chrset = 0;
+
+    maxTries = (Servermem->cfg->logintries > 0) ? Servermem->cfg->logintries : 5;
+    going = 1;
+    newUser = FALSE;
+    tmpUserId = -1;
+    while (going && going <= maxTries && !ImmediateLogout() && !ConnectionLost()) {
+      Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
+      SendStringNoBrk("\r\nName: ");
+      if (getstring(EKO, 40, NULL) || ImmediateLogout() || ConnectionLost()) {
+        goto done;
+      }
+      if (Servermem->cfg->ny[0] &&
+          !stricmp(inmat, Servermem->cfg->ny) &&
+          !(Servermem->cfg->cfgflags & NICFG_CLOSEDBBS)) {
+        tmpUserId = RegisterNewUser(&g_preLoginUserData);
+        if (tmpUserId < 0) {
+          goto done;
+        }
+        newUser = TRUE;
+        going = 0;
+      } else if ((tmpUserId = parsenamn(inmat)) >= 0) {
+        if (!ReadUser(tmpUserId, &g_preLoginUserData)) {
+          goto done;
+        }
+        forsok = 2;
+        while (forsok && !ImmediateLogout() && !ConnectionLost()) {
+          SendStringNoBrk("\r\nPassword: ");
+          if (g_preLoginUserData.flaggor & STAREKOFLAG) {
+            if (getstring(STAREKO, 15, NULL)) {
+              goto done;
+            }
+          } else {
+            if (getstring(EJEKO, 15, NULL)) {
+              goto done;
+            }
+          }
+          if (ImmediateLogout() || ConnectionLost()) {
+            goto done;
+          }
+          if (CheckPassword(inmat, g_preLoginUserData.losen)) {
+            forsok = 0;
+            going = 0;
+          } else {
+            forsok--;
+          }
+        }
+        if (going && (Servermem->cfg->logmask & LOG_FAILINLOGG)) {
+          LogEvent(USAGE_LOG, WARN, "Nod %d, %s angivet som namn, fel lösen.",
+                   nodnr, getusername(tmpUserId));
+        }
+        if (going) {
+          going++;
+        }
+      } else if (tmpUserId == -1) {
+        SendStringNoBrk("\r\nNo such user\r\n");
+      }
+    }
+
     if (ImmediateLogout() || ConnectionLost()) {
       goto done;
     }
-    if (Servermem->cfg->ny[0] && !stricmp(inmat, Servermem->cfg->ny)) {
-      tmpUserId = RegisterNewUser(&g_preLoginUserData);
-      if (tmpUserId < 0) {
-        goto done;
-      }
-      newUser = TRUE;
-      going = FALSE;
-    } else if ((tmpUserId = parsenamn(inmat)) >= 0) {
-      if (!ReadUser(tmpUserId, &g_preLoginUserData)) {
-        goto done;
-      }
-      forsok = 2;
-      while (forsok && !ImmediateLogout() && !ConnectionLost()) {
-        SendStringNoBrk("\r\nPassword: ");
-        if (g_preLoginUserData.flaggor & STAREKOFLAG) {
-          getstring(STAREKO, 15, NULL);
-        } else {
-          getstring(EJEKO, 15, NULL);
-        }
-        if (ImmediateLogout() || ConnectionLost()) {
-          goto done;
-        }
-        if (CheckPassword(inmat, g_preLoginUserData.losen)) {
-          forsok = 0;
-          going = FALSE;
-        } else {
-          forsok--;
-        }
-      }
-    } else if (tmpUserId == -1) {
-      SendStringNoBrk("\r\nNo such user\r\n");
-    }
-  }
-
-  if (going || tmpUserId < 0) {
-    goto done;
-  }
-
-  inloggad = tmpUserId;
-  Servermem->nodeInfo[nodnr].userLoggedIn = inloggad;
-  switch (AllocateUserDataSlot(nodnr, inloggad)) {
-  case 0:
-    LogEvent(SYSTEM_LOG, ERROR, "Can't allocate userDataSlot for user %d", inloggad);
-    goto done;
-  case 1:
-    break;
-  case 2:
-    memcpy(&Servermem->userData[Servermem->nodeInfo[nodnr].userDataSlot],
-           &g_preLoginUserData, sizeof(struct User));
-    if (newUser) {
-      memcpy(&Servermem->unreadTexts[Servermem->nodeInfo[nodnr].userDataSlot],
-             &g_newUserUnreadTexts, sizeof(struct UnreadTexts));
-    } else if (!ReadUnreadTexts(
-                   &Servermem->unreadTexts[Servermem->nodeInfo[nodnr].userDataSlot],
-                   inloggad)) {
-      LogEvent(SYSTEM_LOG, ERROR, "Can't read unread text info for user %d", inloggad);
+    if (going) {
+      putstring("\n\n\rTyvärr. Du har försökt maximalt antal gånger att logga in. Kopplar ned.\n\r", -1, 0);
       goto done;
     }
-    break;
-  }
-  g_userDataSlot = Servermem->nodeInfo[nodnr].userDataSlot;
-  Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
-
-  connection();
-
-  if (Servermem->cfg->logmask & LOG_UTLOGG) {
-    LogEvent(USAGE_LOG, INFO, "%s logged out from node %d (%d written, %d read)",
-             getusername(inloggad), nodnr, Statstr.write, Statstr.read);
-  }
-  if (ConnectionLost()) {
-    if (Servermem->cfg->ar.cardropped) {
-      sendautorexx(Servermem->cfg->ar.cardropped);
+    if (tmpUserId < 0) {
+      goto done;
     }
-  } else {
-    if (nodestate & NIKSTATE_AUTOLOGOUT) {
-      SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_AUTO_LOGOUT));
-    } else if (nodestate & NIKSTATE_INACTIVITY) {
-      SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_INACTIVITY_LOGOUT));
-    }
-    displaysay();
-    if (Servermem->cfg->ar.utlogg) {
-      sendautorexx(Servermem->cfg->ar.utlogg);
-    }
-    SendInfoFile("Logout.txt", 0);
-  }
-  sprintf(tellstr, "%d", nodnr);
-  SendUserMessage(inloggad, -1, tellstr, NIK_MESSAGETYPE_LOGOUT);
 
-  Servermem->nodeInfo[nodnr].userLoggedIn = -1;
-  Servermem->nodeInfo[nodnr].action = 0;
-  time(&tid);
-  CURRENT_USER->senast_in = tid;
-  CURRENT_USER->tot_tid += (tid - logintime);
-  CURRENT_USER->loggin++;
-  Servermem->info.inloggningar++;
-  CURRENT_USER->defarea = area2;
-  WriteUser(inloggad, CURRENT_USER, FALSE);
-  WriteUnreadTexts(CUR_USER_UNREAD, inloggad);
-  ReleaseUserDataSlot(nodnr);
-  inloggad = -1;
-  g_userDataSlot = -1;
-  writesenaste();
+    if (!newUser && !ReadUnreadTexts(&g_newUserUnreadTexts, tmpUserId)) {
+      LogEvent(SYSTEM_LOG, ERROR, "Can't read unread text info for user %d", tmpUserId);
+      goto done;
+    }
+
+    ObtainSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
+    slotRes = AllocateUserDataSlot(nodnr, tmpUserId);
+    if (slotRes == 0) {
+      ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
+      LogEvent(SYSTEM_LOG, ERROR, "Can't allocate userDataSlot for user %d", tmpUserId);
+      goto done;
+    }
+    if (slotRes == 2) {
+      int slot = Servermem->nodeInfo[nodnr].userDataSlot;
+      memcpy(&Servermem->userData[slot], &g_preLoginUserData, sizeof(struct User));
+      memcpy(&Servermem->unreadTexts[slot], &g_newUserUnreadTexts, sizeof(struct UnreadTexts));
+    }
+    inloggad = tmpUserId;
+    g_userDataSlot = Servermem->nodeInfo[nodnr].userDataSlot;
+    Servermem->nodeInfo[nodnr].userLoggedIn = inloggad;
+    ReleaseSemaphore(&Servermem->semaphores[NIKSEM_USERDATASLOT]);
+
+    Servermem->nodeInfo[nodnr].lastActiveTime = time(NULL);
+    if (newUser && Servermem->cfg->ar.nyanv) {
+      sendrexx(Servermem->cfg->ar.nyanv);
+    }
+
+    connection();
+
+    if (Servermem->cfg->logmask & LOG_UTLOGG) {
+      LogEvent(USAGE_LOG, INFO, "%s logged out from node %d (%d written, %d read)",
+               getusername(inloggad), nodnr, Statstr.write, Statstr.read);
+    }
+    if (ConnectionLost()) {
+      if (Servermem->cfg->ar.cardropped) {
+        sendautorexx(Servermem->cfg->ar.cardropped);
+      }
+    } else {
+      if (nodestate & NIKSTATE_AUTOLOGOUT) {
+        SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_AUTO_LOGOUT));
+      } else if (nodestate & NIKSTATE_INACTIVITY) {
+        SendString("\n\n\r*** %s ***\n\n\r", CATSTR(MSG_KOM_INACTIVITY_LOGOUT));
+      }
+      displaysay();
+      if (Servermem->cfg->ar.utlogg) {
+        sendautorexx(Servermem->cfg->ar.utlogg);
+      }
+      SendInfoFile("Logout.txt", 0);
+    }
+    sprintf(tellstr, "%d", nodnr);
+    SendUserMessage(inloggad, -1, tellstr, NIK_MESSAGETYPE_LOGOUT);
+
+    time(&tid);
+    CURRENT_USER->senast_in = tid;
+    CURRENT_USER->tot_tid += (tid - logintime);
+    CURRENT_USER->loggin++;
+    Servermem->info.inloggningar++;
+    CURRENT_USER->defarea = area2;
+    WriteUser(inloggad, CURRENT_USER, FALSE);
+    WriteUnreadTexts(CUR_USER_UNREAD, inloggad);
+
+    Servermem->nodeInfo[nodnr].action = 0;
+    Servermem->nodeInfo[nodnr].currentActivity = NULL;
+    ReleaseUserDataSlot(nodnr);
+    inloggad = -1;
+    g_userDataSlot = -1;
+    writesenaste();
+    freealiasmem();
+    freeeditlist();
+    CloseCatalog(g_Catalog);
+    g_Catalog = NULL;
+  } while ((nodestate & NIKSTATE_RELOGIN) &&
+           !(nodestate & (NIKSTATE_AUTOLOGOUT | NIKSTATE_INACTIVITY)) &&
+           !ConnectionLost() && !g_stopDaemon);
 
 done:
+  StopHeartBeat();
+  CloseCatalog(g_Catalog);
+  g_Catalog = NULL;
   PlatformRexxThreadCleanup();
   freealiasmem();
   freeeditlist();
@@ -384,16 +562,39 @@ done:
   }
   PlatformIPCUnregisterNode(nodnr);
   shutdownnode(NODSER);
+  markWorkerFinished(worker);
   return NULL;
 }
 
+static int spawnTrackedWorker(int clientFd, void *(*fn)(void *)) {
+  struct ActiveWorker *w = (struct ActiveWorker *)calloc(1, sizeof(*w));
+  if (w == NULL) {
+    close(clientFd);
+    return 0;
+  }
+  w->clientFd = clientFd;
+  w->finished = 0;
+
+  pthread_mutex_lock(&g_workersMutex);
+  w->next = g_workers;
+  g_workers = w;
+  if (pthread_create(&w->thread, NULL, fn, w) != 0) {
+    g_workers = w->next;
+    pthread_mutex_unlock(&g_workersMutex);
+    free(w);
+    close(clientFd);
+    return 0;
+  }
+  pthread_mutex_unlock(&g_workersMutex);
+  return 1;
+}
+
 int main(int argc, char **argv) {
-  int i, port = 2323, listenFd, cliFd = -1, opt = 1;
+  int i, port = 2323, listenFd, cliFd = -1, haveSigThread = 0;
   const char *bindAddr = "0.0.0.0";
   const char *sockPath = NULL;
-  struct sockaddr_in addr;
-  struct sigaction sa;
-  pthread_t serverThread;
+  sigset_t stopSigs;
+  pthread_t serverThread, sigThread;
 
   for (i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--root") == 0 && i + 1 < argc) {
@@ -418,25 +619,43 @@ int main(int argc, char **argv) {
     }
   }
 
-  memset(&sa, 0, sizeof(sa));
-  sa.sa_handler = handleSignal;
-  sigaction(SIGINT, &sa, NULL);
-  sigaction(SIGTERM, &sa, NULL);
   signal(SIGPIPE, SIG_IGN);
+  sigemptyset(&stopSigs);
+  sigaddset(&stopSigs, SIGINT);
+  sigaddset(&stopSigs, SIGTERM);
+  pthread_sigmask(SIG_BLOCK, &stopSigs, NULL);
+
+  if (pipe(g_wakeupPipe) == 0) {
+    (void)fcntl(g_wakeupPipe[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(g_wakeupPipe[1], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(g_wakeupPipe[0], F_SETFL, O_NONBLOCK);
+    (void)fcntl(g_wakeupPipe[1], F_SETFL, O_NONBLOCK);
+  }
+  if (pthread_create(&sigThread, NULL, signalThreadMain, &stopSigs) == 0) {
+    haveSigThread = 1;
+  }
 
   NiKServerStartup();
   PlatformRexxInit();
   if (pthread_create(&serverThread, NULL, serverThreadMain, NULL) != 0) {
     fprintf(stderr, "nikomd: failed to start server thread\n");
+    if (haveSigThread) {
+      pthread_kill(sigThread, SIGTERM);
+      pthread_join(sigThread, NULL);
+    }
     return 1;
   }
 
-  (void)addr;
-  (void)opt;
   listenFd = openListenSocket(bindAddr, port);
   if (listenFd < 0) {
     PlatformIPCShutdown();
     pthread_join(serverThread, NULL);
+    if (haveSigThread) {
+      pthread_kill(sigThread, SIGTERM);
+      pthread_join(sigThread, NULL);
+    }
+    PlatformRexxShutdown();
+    NiKServerShutdown();
     return 1;
   }
 
@@ -454,18 +673,32 @@ int main(int argc, char **argv) {
   fflush(stdout);
 
   while (!g_stopDaemon) {
-    struct pollfd pfds[2];
-    int nfds = 1, pr;
-    pfds[0].fd = listenFd;
-    pfds[0].events = POLLIN;
-    pfds[0].revents = 0;
+    struct pollfd pfds[3];
+    int nfds = 0, idxListen = -1, idxCli = -1, idxWake = -1, pr;
+
+    idxListen = nfds;
+    pfds[nfds].fd = listenFd;
+    pfds[nfds].events = POLLIN;
+    pfds[nfds].revents = 0;
+    nfds++;
+
     if (cliFd >= 0) {
-      pfds[1].fd = cliFd;
-      pfds[1].events = POLLIN;
-      pfds[1].revents = 0;
-      nfds = 2;
+      idxCli = nfds;
+      pfds[nfds].fd = cliFd;
+      pfds[nfds].events = POLLIN;
+      pfds[nfds].revents = 0;
+      nfds++;
     }
+    if (g_wakeupPipe[0] >= 0) {
+      idxWake = nfds;
+      pfds[nfds].fd = g_wakeupPipe[0];
+      pfds[nfds].events = POLLIN;
+      pfds[nfds].revents = 0;
+      nfds++;
+    }
+
     pr = poll(pfds, (nfds_t)nfds, 250);
+    reapFinishedWorkers();
     if (pr < 0) {
       if (errno == EINTR) {
         continue;
@@ -475,30 +708,25 @@ int main(int argc, char **argv) {
     if (pr == 0) {
       continue;
     }
-    if (cliFd >= 0 && (pfds[1].revents & POLLIN)) {
+    if (idxWake >= 0 && (pfds[idxWake].revents & POLLIN)) {
+      char drain[32];
+      while (read(g_wakeupPipe[0], drain, sizeof(drain)) > 0) {
+      }
+    }
+    if (g_stopDaemon) {
+      break;
+    }
+    if (idxCli >= 0 && (pfds[idxCli].revents & POLLIN)) {
       int reqStop = 0;
       PlatformCLIHandleClient(cliFd, Servermem, &reqStop);
       if (reqStop) {
-        g_stopDaemon = 1;
-        break;
+        requestDaemonStop();
       }
     }
-    if (pfds[0].revents & POLLIN) {
+    if (pfds[idxListen].revents & POLLIN) {
       int clientFd = accept(listenFd, NULL, NULL);
       if (clientFd >= 0) {
-        int *fdArg = (int *)malloc(sizeof(int));
-        pthread_t nodeThread;
-        if (fdArg != NULL) {
-          *fdArg = clientFd;
-          if (pthread_create(&nodeThread, NULL, nodeThreadMain, fdArg) == 0) {
-            pthread_detach(nodeThread);
-          } else {
-            free(fdArg);
-            close(clientFd);
-          }
-        } else {
-          close(clientFd);
-        }
+        (void)spawnTrackedWorker(clientFd, nodeThreadMain);
       }
     }
   }
@@ -507,8 +735,26 @@ int main(int argc, char **argv) {
   fflush(stdout);
   PlatformCLICloseListener(cliFd, sockPath);
   close(listenFd);
+
+  shutdownAndJoinAllWorkers();
+
   PlatformIPCShutdown();
   pthread_join(serverThread, NULL);
+
+  if (haveSigThread) {
+    pthread_kill(sigThread, SIGTERM);
+    pthread_join(sigThread, NULL);
+  }
+  if (g_wakeupPipe[0] >= 0) {
+    close(g_wakeupPipe[0]);
+    g_wakeupPipe[0] = -1;
+  }
+  if (g_wakeupPipe[1] >= 0) {
+    close(g_wakeupPipe[1]);
+    g_wakeupPipe[1] = -1;
+  }
+
+  PlatformRexxShutdown();
   NiKServerShutdown();
   return 0;
 }

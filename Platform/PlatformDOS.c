@@ -10,6 +10,8 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include "PlatformString.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +29,17 @@ struct PlatformLock {
 
 static char g_rootDir[512] = "";
 static char g_tmpDir[512] = "";
-static int32_t g_lastIoErr = 0;
+static NIKOM_TLS int32_t g_lastIoErr = 0;
+
+static void setCloexecFp(FILE *fp) {
+  int fd;
+  if(fp != NULL && (fd = fileno(fp)) >= 0) {
+    int flags = fcntl(fd, F_GETFD);
+    if(flags >= 0) {
+      (void)fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+    }
+  }
+}
 
 static int prefixCaseMatch(const char *str, const char *prefix) {
   while(*prefix) {
@@ -52,6 +64,10 @@ static const char *getRootDir(void) {
   return ".";
 }
 
+const char *NiKomGetRootDir(void) {
+  return getRootDir();
+}
+
 static const char *getTmpDir(void) {
   const char *env;
   if(g_tmpDir[0] != '\0') {
@@ -62,6 +78,10 @@ static const char *getTmpDir(void) {
     return env;
   }
   return "/tmp";
+}
+
+const char *NiKomGetTmpDir(void) {
+  return getTmpDir();
 }
 
 void NiKomSetRootDir(const char *dir) {
@@ -196,13 +216,28 @@ static void unixTimeToDateStamp(time_t t, struct DateStamp *ds) {
   ds->ds_Tick = (int32_t)((sec % 60L) * TICKS_PER_SECOND);
 }
 
+static void copyUtf8ToLatin1(const char *src, char *dst, size_t dstSize) {
+  size_t out = 0;
+  const unsigned char *p = (const unsigned char *)src;
+  if(dstSize == 0) return;
+  while(*p && out + 1 < dstSize) {
+    if((p[0] == 0xC2 || p[0] == 0xC3) && (p[1] & 0xC0) == 0x80) {
+      dst[out++] = (char)(((p[0] & 0x03) << 6) | (p[1] & 0x3F));
+      p += 2;
+    } else {
+      dst[out++] = (char)(*p++);
+    }
+  }
+  dst[out] = '\0';
+}
+
 static void fillFibFromStat(const char *name, const struct stat *st, struct FileInfoBlock *fib) {
   const char *base;
 
   memset(fib, 0, sizeof(*fib));
   base = strrchr(name, '/');
   base = (base != NULL) ? base + 1 : name;
-  strncpy(fib->fib_FileName, base, sizeof(fib->fib_FileName) - 1);
+  copyUtf8ToLatin1(base, fib->fib_FileName, sizeof(fib->fib_FileName));
   fib->fib_DirEntryType = S_ISDIR(st->st_mode) ? 2 : -3;
   fib->fib_EntryType = fib->fib_DirEntryType;
   fib->fib_Size = S_ISDIR(st->st_mode) ? 0 : (int32_t)st->st_size;
@@ -212,11 +247,33 @@ static void fillFibFromStat(const char *name, const struct stat *st, struct File
 
 FILE *NiKomFopen(const char *path, const char *mode) {
   char resolved[1024];
+  FILE *fp;
   if(!NiKomResolvePath(path, resolved, sizeof(resolved))) {
     errno = ENAMETOOLONG;
     return NULL;
   }
-  return fopen(resolved, mode);
+  fp = fopen(resolved, mode);
+  setCloexecFp(fp);
+  return fp;
+}
+
+int NiKomRemove(const char *path) {
+  char resolved[1024];
+  if(!NiKomResolvePath(path, resolved, sizeof(resolved))) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+  return remove(resolved);
+}
+
+int NiKomRename(const char *oldPath, const char *newPath) {
+  char oldRes[1024], newRes[1024];
+  if(!NiKomResolvePath(oldPath, oldRes, sizeof(oldRes)) ||
+     !NiKomResolvePath(newPath, newRes, sizeof(newRes))) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+  return rename(oldRes, newRes);
 }
 
 int NiKomAccess(const char *path, int mode) {
@@ -260,6 +317,7 @@ BPTR Open(const char *name, int32_t accessMode) {
     }
   }
 
+  setCloexecFp(fp);
   g_lastIoErr = (fp == NULL) ? (int32_t)errno : 0;
   return (BPTR)fp;
 }
@@ -538,6 +596,7 @@ BPTR OpenFromLock(BPTR lock) {
     g_lastIoErr = (int32_t)errno;
     return NULL;
   }
+  setCloexecFp(fp);
   UnLock(lock);
   g_lastIoErr = 0;
   return (BPTR)fp;
@@ -634,46 +693,39 @@ int32_t ParsePatternNoCase(const char *pat, char *buf, int32_t buflen) {
 }
 
 static int matchAmigaWild(const char *pat, const char *str) {
+  const char *starPat = NULL;
+  const char *starStr = NULL;
+  while(*str) {
+    if(pat[0] == '#' && pat[1] == '?') {
+      pat += 2;
+      starPat = pat;
+      starStr = str;
+    } else if(*pat == '*') {
+      pat++;
+      starPat = pat;
+      starStr = str;
+    } else if(*pat == '?' ||
+              (*pat != '\0' &&
+               ToLower((unsigned char)*pat) == ToLower((unsigned char)*str))) {
+      pat++;
+      str++;
+    } else if(starPat != NULL) {
+      pat = starPat;
+      str = ++starStr;
+    } else {
+      return 0;
+    }
+  }
   while(*pat) {
     if(pat[0] == '#' && pat[1] == '?') {
       pat += 2;
-      if(*pat == '\0') {
-        return 1;
-      }
-      while(*str) {
-        if(matchAmigaWild(pat, str)) {
-          return 1;
-        }
-        str++;
-      }
-      return matchAmigaWild(pat, str);
     } else if(*pat == '*') {
       pat++;
-      if(*pat == '\0') {
-        return 1;
-      }
-      while(*str) {
-        if(matchAmigaWild(pat, str)) {
-          return 1;
-        }
-        str++;
-      }
-      return matchAmigaWild(pat, str);
-    } else if(*pat == '?') {
-      if(*str == '\0') {
-        return 0;
-      }
-      pat++;
-      str++;
     } else {
-      if(tolower((unsigned char)*pat) != tolower((unsigned char)*str)) {
-        return 0;
-      }
-      pat++;
-      str++;
+      break;
     }
   }
-  return *str == '\0';
+  return *pat == '\0';
 }
 
 int32_t MatchPatternNoCase(const char *pat, const char *str) {
@@ -683,33 +735,136 @@ int32_t MatchPatternNoCase(const char *pat, const char *str) {
   return matchAmigaWild(pat, str) ? DOSTRUE : DOSFALSE;
 }
 
+int32_t MatchFirst(const char *pat, struct AnchorPath *anchor) {
+  char dirPart[1024];
+  const char *slash, *colon, *filePat;
+  BPTR lock;
+  struct FileInfoBlock fib;
+
+  if(pat == NULL || anchor == NULL) {
+    return ENOENT;
+  }
+  anchor->ap_Base = NULL;
+  anchor->ap_Last = NULL;
+  slash = strrchr(pat, '/');
+  colon = strrchr(pat, ':');
+  if(slash != NULL && (colon == NULL || slash > colon)) {
+    size_t dlen = (size_t)(slash - pat);
+    if(dlen >= sizeof(dirPart)) return ENAMETOOLONG;
+    memcpy(dirPart, pat, dlen);
+    dirPart[dlen] = '\0';
+    filePat = slash + 1;
+  } else if(colon != NULL) {
+    size_t dlen = (size_t)(colon - pat + 1);
+    if(dlen >= sizeof(dirPart)) return ENAMETOOLONG;
+    memcpy(dirPart, pat, dlen);
+    dirPart[dlen] = '\0';
+    filePat = colon + 1;
+  } else {
+    strcpy(dirPart, ".");
+    filePat = pat;
+  }
+  lock = Lock(dirPart, ACCESS_READ);
+  if(!lock) {
+    return ENOENT;
+  }
+  if(!Examine(lock, &fib)) {
+    UnLock(lock);
+    return ENOENT;
+  }
+  while(ExNext(lock, &fib)) {
+    if(fib.fib_DirEntryType < 0 && matchAmigaWild(filePat, fib.fib_FileName)) {
+      anchor->ap_Info = fib;
+      UnLock(lock);
+      return 0;
+    }
+  }
+  UnLock(lock);
+  return ENOENT;
+}
+
+void MatchEnd(struct AnchorPath *anchor) {
+  if(anchor != NULL) {
+    anchor->ap_Base = NULL;
+    anchor->ap_Last = NULL;
+  }
+}
+
+static int resolveVarFilePath(const char *name, char *outBuf, size_t outSize) {
+  if(strchr(name, ':') != NULL || strchr(name, '/') != NULL) {
+    return NiKomResolvePath(name, outBuf, outSize);
+  }
+  if(hasParentTraversal(name)) {
+    return 0;
+  }
+  {
+    char envDir[768];
+    if(!joinPath(getRootDir(), "Env", envDir, sizeof(envDir))) {
+      return 0;
+    }
+    (void)mkdir(envDir, 0775);
+    return joinPath(envDir, name, outBuf, outSize);
+  }
+}
+
 int32_t GetVar(const char *name, char *buffer, int32_t size, uint32_t flags) {
-  const char *val;
+  char resolved[1024];
+  FILE *fp;
   size_t len;
   (void)flags;
   if(name == NULL || buffer == NULL || size <= 0) {
     return -1;
   }
-  val = getenv(name);
-  if(val == NULL) {
-    return -1;
+  if(resolveVarFilePath(name, resolved, sizeof(resolved)) &&
+     (fp = fopen(resolved, "rb")) != NULL) {
+    size_t n;
+    setCloexecFp(fp);
+    n = fread(buffer, 1, (size_t)size - 1U, fp);
+    fclose(fp);
+    while(n > 0 && (buffer[n - 1] == '\n' || buffer[n - 1] == '\r')) {
+      n--;
+    }
+    buffer[n] = '\0';
+    return (int32_t)n;
   }
-  len = strlen(val);
-  if(len >= (size_t)size) {
-    len = (size_t)size - 1;
+  if(strchr(name, ':') == NULL && strchr(name, '/') == NULL) {
+    const char *val = getenv(name);
+    if(val != NULL) {
+      len = strlen(val);
+      if(len >= (size_t)size) {
+        len = (size_t)size - 1U;
+      }
+      memcpy(buffer, val, len);
+      buffer[len] = '\0';
+      return (int32_t)len;
+    }
   }
-  memcpy(buffer, val, len);
-  buffer[len] = '\0';
-  return (int32_t)len;
+  return -1;
 }
 
 int32_t SetVar(const char *name, const char *buffer, int32_t size, uint32_t flags) {
-  (void)size;
+  char resolved[1024];
+  FILE *fp;
+  size_t len;
   (void)flags;
   if(name == NULL || buffer == NULL) {
     return DOSFALSE;
   }
-  return setenv(name, buffer, 1) == 0 ? DOSTRUE : DOSFALSE;
+  if(!resolveVarFilePath(name, resolved, sizeof(resolved))) {
+    return DOSFALSE;
+  }
+  fp = fopen(resolved, "wb");
+  if(fp == NULL) {
+    return DOSFALSE;
+  }
+  setCloexecFp(fp);
+  len = (size >= 0) ? (size_t)size : strlen(buffer);
+  if(len > 0 && fwrite(buffer, 1, len, fp) != len) {
+    fclose(fp);
+    return DOSFALSE;
+  }
+  fclose(fp);
+  return DOSTRUE;
 }
 
 struct DateStamp *DateStamp(struct DateStamp *ds) {
@@ -718,6 +873,58 @@ struct DateStamp *DateStamp(struct DateStamp *ds) {
   }
   unixTimeToDateStamp(time(NULL), ds);
   return ds;
+}
+
+int32_t FGetC(BPTR fh) {
+  int ch;
+  if(fh == NULL) {
+    g_lastIoErr = EINVAL;
+    return -1;
+  }
+  ch = fgetc((FILE *)fh);
+  if(ch == EOF) {
+    g_lastIoErr = ferror((FILE *)fh) ? (int32_t)errno : 0;
+    return -1;
+  }
+  g_lastIoErr = 0;
+  return (int32_t)ch;
+}
+
+int32_t DateToStr(struct DateTime *dt) {
+  static const char *months[12] = {
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  };
+  static const char *days[7] = {
+    "Sunday", "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday"
+  };
+  time_t t;
+  struct tm tmBuf, *tm;
+
+  if(dt == NULL) {
+    return DOSFALSE;
+  }
+  t = (time_t)((long)dt->dat_Stamp.ds_Days * 86400L +
+               (long)dt->dat_Stamp.ds_Minute * 60L +
+               (long)(dt->dat_Stamp.ds_Tick / TICKS_PER_SECOND) +
+               AMIGA_EPOCH_OFFSET);
+  tm = localtime_r(&t, &tmBuf);
+  if(tm == NULL) {
+    return DOSFALSE;
+  }
+  if(dt->dat_StrDay != NULL) {
+    strcpy(dt->dat_StrDay, days[tm->tm_wday]);
+  }
+  if(dt->dat_StrDate != NULL) {
+    sprintf(dt->dat_StrDate, "%02d-%s-%02d",
+            tm->tm_mday, months[tm->tm_mon], tm->tm_year % 100);
+  }
+  if(dt->dat_StrTime != NULL) {
+    sprintf(dt->dat_StrTime, "%02d:%02d:%02d",
+            tm->tm_hour, tm->tm_min, tm->tm_sec);
+  }
+  return DOSTRUE;
 }
 
 void Delay(int32_t ticks) {

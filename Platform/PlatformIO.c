@@ -29,6 +29,8 @@
 #define TELNET_OPT_ECHO 1
 #define TELNET_OPT_SGA  3
 
+#define TYPEAHEAD_CAP 64
+
 extern struct System *Servermem;
 extern NIKOM_TLS int nodnr;
 extern NIKOM_TLS int inloggad;
@@ -45,6 +47,8 @@ static NIKOM_TLS unsigned char g_ungetBuf = 0;
 static NIKOM_TLS char g_chrsetPassthrough = 0;
 static NIKOM_TLS int g_chrsetOverride = 0;
 static NIKOM_TLS int g_lastWasCR = 0;
+static NIKOM_TLS char g_typeaheadBuf[TYPEAHEAD_CAP];
+static NIKOM_TLS int g_typeaheadLen = 0;
 
 static struct User *effectiveUser(void) {
   if (Servermem != NULL && inloggad >= 0 &&
@@ -72,6 +76,7 @@ void PlatformIOSetClientFd(int fd, int isTelnet) {
   g_lastWasCR = 0;
   g_chrsetPassthrough = 0;
   g_chrsetOverride = 0;
+  g_typeaheadLen = 0;
 }
 
 int PlatformIOGetClientFd(void) {
@@ -343,6 +348,14 @@ void conreqtkn(void) {}
 char gettekn(void) {
   char ch = 0;
 
+  if (g_typeaheadLen > 0) {
+    ch = g_typeaheadBuf[0];
+    g_typeaheadLen--;
+    if (g_typeaheadLen > 0) {
+      memmove(g_typeaheadBuf, g_typeaheadBuf + 1, (size_t)g_typeaheadLen);
+    }
+    return ch;
+  }
   for (;;) {
     int r = readDecodedChar(500, &ch);
     if (r < 0) {
@@ -358,8 +371,23 @@ char congettkn(void) {
   return gettekn();
 }
 
+int PlatformIOTryReadChar(char *outChar) {
+  if (g_typeaheadLen > 0) {
+    *outChar = g_typeaheadBuf[0];
+    g_typeaheadLen--;
+    if (g_typeaheadLen > 0) {
+      memmove(g_typeaheadBuf, g_typeaheadBuf + 1, (size_t)g_typeaheadLen);
+    }
+    return 1;
+  }
+  return readDecodedChar(0, outChar);
+}
+
 void eka(char tecken) {
   writeBytesConverted(&tecken, 1);
+  if (tecken == '\n' && !g_chrsetPassthrough) {
+    incantrader();
+  }
 }
 
 void sereka(char tecken) {
@@ -403,6 +431,38 @@ static char *renderStyledString(char *str, char *stackBuf, size_t stackCap,
   return *outHeapBuf;
 }
 
+static int pollOutputInterrupt(void) {
+  char ch = 0;
+  int paused = 0;
+  struct User *u = effectiveUser();
+
+  while (readDecodedChar(0, &ch) == 1) {
+    if (ch == 3) {
+      putstring("^C\n\r", -1, 0);
+      return 1;
+    }
+    if ((ch == ' ' && u != NULL && (u->flaggor & MELLANSLAG)) || ch == 19) {
+      paused = 1;
+    } else if (ch != 0 && g_typeaheadLen < TYPEAHEAD_CAP) {
+      g_typeaheadBuf[g_typeaheadLen++] = ch;
+    }
+  }
+  while (paused && !ImmediateLogout() && !g_connLost) {
+    int r = readDecodedChar(500, &ch);
+    if (r < 0) {
+      return 1;
+    }
+    if (r > 0) {
+      if (ch == 3) {
+        putstring("^C\n\r", -1, 0);
+        return 1;
+      }
+      paused = 0;
+    }
+  }
+  return ImmediateLogout() || g_connLost;
+}
+
 void putstring(char *pekare, int size, long flags) {
   char stackBuf[4096];
   char *heapBuf = NULL;
@@ -432,7 +492,8 @@ int puttekn(char *str, int size) {
   char stackBuf[4096];
   char *heapBuf = NULL;
   const char *p;
-  size_t totalLen;
+  size_t totalLen, pos = 0;
+  int aborted = FALSE;
 
   if (str == NULL) {
     return FALSE;
@@ -457,10 +518,32 @@ int puttekn(char *str, int size) {
     return FALSE;
   }
 
-  writeBytesConverted(p, totalLen);
+  while (pos < totalLen && !aborted) {
+    size_t nl = pos;
+    int hasNewline = 0;
+    while (nl < totalLen && p[nl] != '\n') {
+      nl++;
+    }
+    if (nl < totalLen && p[nl] == '\n') {
+      nl++;
+      hasNewline = 1;
+    }
+    writeBytesConverted(p + pos, nl - pos);
+    pos = nl;
+    if (!g_chrsetPassthrough) {
+      if (pollOutputInterrupt()) {
+        aborted = TRUE;
+        break;
+      }
+      if (hasNewline && incantrader()) {
+        aborted = TRUE;
+        break;
+      }
+    }
+  }
 
   free(heapBuf);
-  return (ImmediateLogout() || g_connLost) ? TRUE : FALSE;
+  return (aborted || ImmediateLogout() || g_connLost) ? TRUE : FALSE;
 }
 
 int serputtekn(char *pekare, int size) {
@@ -477,7 +560,7 @@ int sendtoser(char *pekare, int size) {
 
 int checkcharbuffer(void) {
   struct pollfd pfd;
-  if (g_hasUnget) {
+  if (g_typeaheadLen > 0 || g_hasUnget) {
     return 1;
   }
   if (g_clientFd < 0 || g_connLost) {

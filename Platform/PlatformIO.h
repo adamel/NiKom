@@ -8,6 +8,7 @@
 void PlatformIOSetClientFd(int fd, int isTelnet);
 int PlatformIOGetClientFd(void);
 void PlatformIOSetCharsetOverride(int chrset);
+int PlatformIOTryReadChar(char *outChar);
 
 #endif /* !NIKOM_AMIGA */
 

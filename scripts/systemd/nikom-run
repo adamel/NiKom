@@ -6,6 +6,7 @@
 #   nikom-run test1 NiKomFido UpdateFido
 #   nikom-run test1 SetNodeState 0 LOGOUT
 #   nikom-run test1 CryptPasswords -s mypass
+#   nikom-run test1 rx countusers
 
 set -eu
 
@@ -27,5 +28,20 @@ if [ -r "/etc/nikomd/$INSTANCE.conf" ]; then
   . "/etc/nikomd/$INSTANCE.conf"
 fi
 
+NIKOM_USER="${NIKOM_USER:-nikom}"
+NIKOM_GROUP="${NIKOM_GROUP:-nikom}"
+
 export NIKOM_ROOT NIKOM_SOCKET NIKOM_TMP TZ
+if [ "$1" = "rx" ] || [ "$1" = "RUNREXX" ]; then
+  shift
+  set -- nikom-rx "$@"
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+  if command -v runuser >/dev/null 2>&1; then
+    exec runuser -u "$NIKOM_USER" -g "$NIKOM_GROUP" -- "$@"
+  elif command -v setpriv >/dev/null 2>&1; then
+    exec setpriv --reuid="$NIKOM_USER" --regid="$NIKOM_GROUP" --init-groups -- "$@"
+  fi
+fi
 exec "$@"

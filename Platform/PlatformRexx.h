@@ -30,6 +30,8 @@ void PlatformRexxThreadCleanup(void);
 void PlatformRexxShutdown(void);
 void PlatformRexxShutdown(void);
 int PlatformRexxRunScript(const char *amigaPath, const char *argStr, int *outRc);
+int PlatformRexxRunScriptCLI(const char *amigaPath, const char *argStr,
+                             int *outRc, int ioFd);
 
 #endif /* NIKOM_AMIGA */
 

@@ -297,6 +297,84 @@ static int openListenSocket(const char *bindAddr, int port) {
   return fd;
 }
 
+static void writeAllFd(int fd, const char *buf, size_t len) {
+  size_t off = 0;
+  while (off < len) {
+    ssize_t n = write(fd, buf + off, len - off);
+    if (n <= 0) {
+      if (n < 0 && errno == EINTR) {
+        continue;
+      }
+      break;
+    }
+    off += (size_t)n;
+  }
+}
+
+static int handleRexxCLI(const char *cmd, int clientFd) {
+  const char *p = cmd + 8;
+  const char *space;
+  char script[1024];
+  const char *argStr = "";
+  size_t slen;
+  int rc = 0, res;
+  char hdr[1100];
+
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (*p == '\0') {
+    strcpy(hdr, "E:usage: RUNREXX <script> [args...]\n");
+    writeAllFd(clientFd, hdr, strlen(hdr));
+    close(clientFd);
+    return 1;
+  }
+  space = p;
+  while (*space != '\0' && *space != ' ' && *space != '\t') {
+    space++;
+  }
+  slen = (size_t)(space - p);
+  if (slen >= sizeof(script)) {
+    slen = sizeof(script) - 1;
+  }
+  memcpy(script, p, slen);
+  script[slen] = '\0';
+  while (*space == ' ' || *space == '\t') {
+    space++;
+  }
+  if (*space != '\0') {
+    argStr = space;
+  }
+
+  res = PlatformRexxRunScriptCLI(script, argStr, &rc, clientFd);
+  if (res < 0) {
+    if (res == -1) {
+      snprintf(hdr, sizeof(hdr), "E:could not open or run '%s'\n", script);
+    } else {
+      snprintf(hdr, sizeof(hdr), "E:REXX error %d (rc=%d)\n", -res, rc);
+    }
+    writeAllFd(clientFd, hdr, strlen(hdr));
+  } else {
+    snprintf(hdr, sizeof(hdr), "R:%d\n", rc);
+    writeAllFd(clientFd, hdr, strlen(hdr));
+  }
+  PlatformRexxThreadCleanup();
+  close(clientFd);
+  return 1;
+}
+
+static void *cliWorkerMain(void *arg) {
+  struct ActiveWorker *worker = (struct ActiveWorker *)arg;
+  int reqStop = 0;
+
+  PlatformCLIHandleClientFd(worker->clientFd, Servermem, &reqStop);
+  if (reqStop) {
+    requestDaemonStop();
+  }
+  markWorkerFinished(worker);
+  return NULL;
+}
+
 static void *serverThreadMain(void *arg) {
   (void)arg;
   NiKServerRunLoop();
@@ -661,6 +739,7 @@ int main(int argc, char **argv) {
 
   if (sockPath != NULL) {
     PlatformCLISetFidoHandler(handleFidoCLI);
+    PlatformCLISetRexxHandler(handleRexxCLI);
     cliFd = PlatformCLIOpenListener(sockPath);
     if (cliFd >= 0) {
       printf("nikomd CLI socket listening on %s\n", sockPath);
@@ -717,10 +796,9 @@ int main(int argc, char **argv) {
       break;
     }
     if (idxCli >= 0 && (pfds[idxCli].revents & POLLIN)) {
-      int reqStop = 0;
-      PlatformCLIHandleClient(cliFd, Servermem, &reqStop);
-      if (reqStop) {
-        requestDaemonStop();
+      int cfd = accept(cliFd, NULL, NULL);
+      if (cfd >= 0) {
+        (void)spawnTrackedWorker(cfd, cliWorkerMain);
       }
     }
     if (pfds[idxListen].revents & POLLIN) {

@@ -1,6 +1,9 @@
 #ifndef NIKOMSTR_H
 #define NIKOMSTR_H
 
+#include "NiKomCompat.h"
+
+#ifdef NIKOM_AMIGA
 #ifndef EXEC_PORTS_H
 #include <exec/ports.h>
 #endif /* EXEC_PORTS_H */
@@ -8,6 +11,23 @@
 #ifndef EXEC_SEMAPHORES_H
 #include <exec/semaphores.h>
 #endif /* EXEC_SEMAPHORES_H */
+#else
+#include "NiKomList.h"
+
+struct MsgPort {
+  int placeholder;
+};
+
+struct Message {
+  struct Node mn_Node;
+  struct MsgPort *mn_ReplyPort;
+  uint16_t mn_Length;
+};
+
+struct SignalSemaphore {
+  int placeholder;
+};
+#endif /* NIKOM_AMIGA */
 
 #include <time.h>
 

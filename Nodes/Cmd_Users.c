@@ -7,7 +7,14 @@
 #include <string.h>
 #include <stdlib.h>
 #include <limits.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformString.h"
+#endif
 
 #include "Terminal.h"
 #include "UserNotificationHooks.h"

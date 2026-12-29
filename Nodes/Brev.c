@@ -1,4 +1,5 @@
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
@@ -8,6 +9,14 @@
 #endif
 #include <proto/dos.h>
 #include <proto/intuition.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -770,7 +779,7 @@ void sparabrev(void) {
       return;
     }
     sprintf(buf,"NiKom:Users/%d/%d/%d.letter",mot/100,mot,nr);
-    if(!MakeLink(buf, lock, FALSE)) {
+    if(!MakeLink(buf, (intptr_t)lock, FALSE)) {
       LogEvent(SYSTEM_LOG, ERROR, "Could not create link %s", buf);
       DisplayInternalError();
       UnLock(lock);

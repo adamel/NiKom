@@ -1,12 +1,17 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/ports.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
+#endif
 #include <stdio.h>
 #include "NiKomStr.h"
 #include "ServerFuncs.h"
+#ifdef NIKOM_AMIGA
 #include "ExecUtils.h"
+#endif
 
 extern struct MsgPort *nodereplyport;
 
@@ -26,6 +31,10 @@ void setnodestate(struct NiKMess *mess) {
 }
 
 long sendnodemess(short command, long node, long data, long extdata1, long extdata2) {
+#ifndef NIKOM_AMIGA
+  (void)command; (void)node; (void)data; (void)extdata1; (void)extdata2;
+  return 0;
+#else
   struct NiKMess *mess;
   char portname[15];
 
@@ -48,4 +57,5 @@ long sendnodemess(short command, long node, long data, long extdata1, long extda
     }
   }
   return 0;
+#endif
 }

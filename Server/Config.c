@@ -1,7 +1,15 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <dos/dos.h>
 #include <exec/memory.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformExec.h"
+#include "PlatformString.h"
+#include "NiKomList.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -30,7 +38,7 @@ int handleFidoConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt);
 int handleStyleSheetsConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt);
 int handleCommandConfigLine(char *line, struct Kommando *command, int lineCnt);
 
-static int currentStyleSheet;
+static NIKOM_TLS int currentStyleSheet;
 
 int InitLegacyConversionData(void) {
   BPTR file;
@@ -204,6 +212,7 @@ int handleSystemConfigStatusSection(char *line, BPTR fh, struct Config *cfg, int
 
 int handleSystemConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt) {
   int len;
+  long posVal;
 
   if(isMatchingConfigLine(line, "DEFAULTFLAGS")) {
     if(!GetLongCfgValue(line, &cfg->defaultflags, *lineCnt)) {
@@ -315,13 +324,15 @@ int handleSystemConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt
       return 0;
     }
   } else if(isMatchingConfigLine(line, "YPOS") || isMatchingConfigLine(line, "WIN_YPOS")) {
-    if(!GetLongCfgValue(line, (long *)&ypos, *lineCnt)) {
+    if(!GetLongCfgValue(line, &posVal, *lineCnt)) {
       return 0;
     }
+    ypos = (int)posVal;
   } else if(isMatchingConfigLine(line, "XPOS") || isMatchingConfigLine(line, "WIN_XPOS")) {
-    if(!GetLongCfgValue(line, (long *)&xpos, *lineCnt)) {
+    if(!GetLongCfgValue(line, &posVal, *lineCnt)) {
       return 0;
     }
+    xpos = (int)posVal;
   } else if(isMatchingConfigLine(line, "VALIDERAFILER") || isMatchingConfigLine(line, "UPLOADSNOTVALIDATED")) {
     if(!GetBoolCfgFlag(line, &cfg->cfgflags, NICFG_VALIDATEFILES, *lineCnt)) {
       return 0;
@@ -625,6 +636,9 @@ int handleStatusConfigLine(char *line, BPTR fh, struct Config *cfg, int *lineCnt
 int readNodeTypesConfig(struct Config *cfg) {
   BPTR fh;
   int i;
+#ifndef NIKOM_AMIGA
+  char *saveptr = NULL;
+#endif
   char buffer[100], *tmp;
   if(!(fh = Open("NiKom:DatoCfg/NodeTypes.cfg", MODE_OLDFILE))) {
     printf("Could not find NodeTypes.cfg\n");
@@ -638,7 +652,11 @@ int readNodeTypesConfig(struct Config *cfg) {
     if(buffer[0] == '\n' || buffer[0] == '#') {
       continue;
     }
+#ifdef NIKOM_AMIGA
     tmp = strtok(buffer, WHITESPACE);
+#else
+    tmp = strtok_r(buffer, WHITESPACE, &saveptr);
+#endif
     if(tmp == NULL || strcmp(tmp, "NODETYPE") != 0) {
       printf("Invalid config line: %s\n", buffer);
       Close(fh);
@@ -656,7 +674,11 @@ int readNodeTypesConfig(struct Config *cfg) {
       return 0;
     }
 
+#ifdef NIKOM_AMIGA
     tmp = strtok(NULL, WHITESPACE);
+#else
+    tmp = strtok_r(NULL, WHITESPACE, &saveptr);
+#endif
     if(tmp == NULL) {
       printf("No node type number found on line: %s\n", buffer);
       Close(fh);
@@ -665,7 +687,11 @@ int readNodeTypesConfig(struct Config *cfg) {
     }
     cfg->nodetypes[i].nummer = atoi(tmp);
 
+#ifdef NIKOM_AMIGA
     tmp = strtok(NULL, WHITESPACE);
+#else
+    tmp = strtok_r(NULL, WHITESPACE, &saveptr);
+#endif
     if(tmp == NULL) {
       printf("No node type path found on line: %s\n", buffer);
       Close(fh);
@@ -674,7 +700,11 @@ int readNodeTypesConfig(struct Config *cfg) {
     }
     strcpy(cfg->nodetypes[i].path, tmp);
 
+#ifdef NIKOM_AMIGA
     tmp = strtok(NULL, "");
+#else
+    tmp = strtok_r(NULL, "", &saveptr);
+#endif
     if(tmp == NULL) {
       printf("No node type description found on line: %s\n", buffer);
       Close(fh);

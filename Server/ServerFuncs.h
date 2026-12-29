@@ -1,4 +1,9 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <rexx/storage.h>
+#else
+struct RexxMsg;
+#endif
 
 /* Prototypes for functions defined in NiKHost.c */
 void userinfo(struct RexxMsg *mess);

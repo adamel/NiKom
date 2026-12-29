@@ -1,3 +1,5 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <dos/dos.h>
@@ -8,6 +10,15 @@
 #include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/utility.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "PlatformTagItem.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -15,6 +26,7 @@
 #include <stdio.h>
 
 #include "NiKomBase.h"
+#include "NiKomSerialize.h"
 #include "NiKomLib.h"
 #include "Funcs.h"
 #include "Logging.h"
@@ -43,7 +55,7 @@ int linkComments(struct ExtMote *conf, struct NiKomBase *NiKomBase) {
     ReleaseSemaphore(&conf->fidoCommentsSemaphore);
     return 0;
   }
-  LogEvent(NiKomBase->Servermem, FIDO_LOG, INFO, "Linking comments in %s, text %d to %d.",
+  LogEvent(NiKomBase->Servermem, FIDO_LOG, INFO, "Linking comments in %s, text %d to %ld.",
            conf->diskConf.tagnamn, fromText, conf->diskConf.texter);
   
   for(i = fromText; i <= conf->diskConf.texter; i++) {
@@ -151,6 +163,7 @@ void __saveds AASM LIBReScanFidoConf(register __a0 struct Mote *motpek AREG(a0),
   }
   lock = Lock(newmotpek->dir, ACCESS_READ);
   if(lock) {
+#ifdef NIKOM_AMIGA
     buffer = AllocMem(2048, MEMF_CLEAR);
     if(buffer) {
       eac = AllocDosObject(DOS_EXALLCONTROL, NULL);
@@ -181,6 +194,27 @@ void __saveds AASM LIBReScanFidoConf(register __a0 struct Mote *motpek AREG(a0),
       }
       FreeMem(buffer,2048);
     }
+#else
+    {
+      struct FileInfoBlock fib;
+      (void)ead; (void)eac; (void)buffer; (void)more;
+      if(Examine(lock, &fib)) {
+        while(ExNext(lock, &fib)) {
+          if(fib.fib_FileName[0] >= '0' && fib.fib_FileName[0] <= '9') {
+            tmp = atoi(fib.fib_FileName);
+            if(tmp != 1) {
+              if(!min || tmp < min) {
+                min = tmp;
+              }
+              if(tmp > max) {
+                max = tmp;
+              }
+            }
+          }
+        }
+      }
+    }
+#endif
     UnLock(lock);
   }
   if(min<2) min=2;
@@ -188,7 +222,7 @@ void __saveds AASM LIBReScanFidoConf(register __a0 struct Mote *motpek AREG(a0),
   newmotpek->lowtext = min + newmotpek->renumber_offset;
   newmotpek->texter = max + newmotpek->renumber_offset;
   LogEvent(NiKomBase->Servermem, FIDO_LOG, INFO,
-           "Full scan of area %s. Low %d (%d.msg), high %d (%d.msg)",
+           "Full scan of area %s. Low %ld (%d.msg), high %ld (%d.msg)",
            newmotpek->tagnamn, newmotpek->lowtext, min, newmotpek->texter, max);
   linkComments((struct ExtMote *)newmotpek, NiKomBase);
 }
@@ -222,8 +256,8 @@ void __saveds AASM LIBUpdateFidoConf(register __a0 struct Mote *motpek AREG(a0),
   }
   motpek->lowtext = tmpmin + motpek->renumber_offset;
   LogEvent(NiKomBase->Servermem, FIDO_LOG, INFO,
-           "Updated area %s. Low %d (%d.msg) -> %d (%d.msg), high %d (%d.msg) -> %d (%d.msg)"
-           " (%d new messages)",
+           "Updated area %s. Low %d (%ld.msg) -> %ld (%ld.msg), high %d (%ld.msg) -> %ld (%ld.msg)"
+           " (%ld new messages)",
            motpek->tagnamn,
            oldmin, oldmin - motpek->renumber_offset,
            motpek->lowtext, motpek->lowtext - motpek->renumber_offset,
@@ -348,11 +382,11 @@ int __saveds AASM LIBWriteConf(register __a0 struct Mote *motpek AREG(a0), regis
 	if(!(fh=Open("NiKom:DatoCfg/Möten.dat",MODE_OLDFILE))) {
 		return(1);
 	}
-	if(Seek(fh,motpek->nummer*sizeof(struct Mote),OFFSET_BEGINNING)==-1) {
+	if(Seek(fh,motpek->nummer*NIKOM_DISK_MOTE_SIZE,OFFSET_BEGINNING)==-1) {
 		Close(fh);
 		return(2);
 	}
-	if(Write(fh,(void *)motpek,sizeof(struct Mote))==-1) {
+	if(NiKomWriteMote(fh,motpek)!=NIKOM_DISK_MOTE_SIZE) {
 		Close(fh);
 		return(3);
 	}

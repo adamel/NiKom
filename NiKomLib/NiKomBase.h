@@ -1,16 +1,23 @@
 #ifndef NIKOMBASE_H
 
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 
 #include <exec/libraries.h>
 #include <exec/ports.h>
 #include <exec/semaphores.h>
+#else
+#include "NiKomList.h"
+struct Library {
+  struct Node lib_Node;
+};
+#endif
 
 #ifndef NIKOMSTR_H
 #include "NiKomStr.h"
 #endif
 
-#include "NiKomCompat.h"
 
 
 /*

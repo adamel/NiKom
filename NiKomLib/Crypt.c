@@ -2,8 +2,11 @@
 #include <time.h>
 #include <stdlib.h>
 
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <utility/tagitem.h>
+#endif
 
 #include "NiKomStr.h"
 #include "NiKomLib.h"

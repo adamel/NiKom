@@ -3,9 +3,15 @@
 #include "NiKomBase.h"
 
 #include <string.h>
+#ifdef NIKOM_AMIGA
 #include <exec/memory.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#endif
 
 #include "ConferenceTexts.h"
 

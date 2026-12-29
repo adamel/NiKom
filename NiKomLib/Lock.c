@@ -1,7 +1,12 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <exec/ports.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
+#else
+#include "PlatformSync.h"
+#endif
 
 #include "NiKomBase.h"
 #include "Funcs.h"

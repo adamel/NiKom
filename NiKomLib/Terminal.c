@@ -2,7 +2,10 @@
  * Terminal.c - har hand om gränssnittet mellan basen och användaren.
  */
 
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
+#endif
 #include <string.h>
 #include <limits.h>
 #include "NiKomLib.h"

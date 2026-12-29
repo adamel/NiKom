@@ -1,6 +1,12 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/memory.h>
 #include <proto/exec.h>
+#else
+#include "PlatformExec.h"
+#endif
 
+#include <stddef.h>
 #include "Trie.h"
 
 struct Trie {

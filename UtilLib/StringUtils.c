@@ -1,5 +1,10 @@
 #include <string.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/utility.h>
+#else
+#include "PlatformString.h"
+#endif
 
 #include "StringUtils.h"
 

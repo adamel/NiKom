@@ -1,5 +1,10 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/memory.h>
 #include <proto/exec.h>
+#else
+#include "PlatformExec.h"
+#endif
 #include <string.h>
 #include <stdio.h>
 

@@ -1,8 +1,15 @@
 #ifndef NIKOMNODECOMMON_H
 #define NIKOMNODECOMMON_H
 
-#include <intuition/intuition.h>
 #include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
+#include <intuition/intuition.h>
+#else
+#include "PlatformUI.h"
+struct IOExtSer;
+struct timerequest;
+struct MsgPort;
+#endif
 
 /*
  * TODO: The long time goal is for this file to die. Every .c

@@ -65,6 +65,14 @@ int FindPrevTextInConference(int searchStart, int conf);
 int WriteConferenceTexts(void);
 int DeleteConferenceTexts(int numberOfTexts);
 
+/* Fido and version entry points (stubbed until the Fido stack is ported). */
+struct FidoText;
+struct FidoText *ReadFidoTextTags(char *filename, unsigned long tag1Type, ...);
+void FreeFidoText(struct FidoText *fidoText);
+int WriteFidoTextTags(struct FidoText *fidoText, unsigned long tag1Type, ...);
+void ReScanFidoConf(struct Mote *conf, int verbose);
+char *GetBuildTime(void);
+
 #endif /* !NIKOM_AMIGA */
 
 #endif /* NIKOM_PLATFORM_NIKOMLIB_H */

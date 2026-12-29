@@ -4,8 +4,11 @@
 
 #include <errno.h>
 #include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "NiKomStr.h"
@@ -16,6 +19,9 @@
 #include "BasicIO.h"
 #include "Terminal.h"
 #include "StyleSheets.h"
+#include "HeartBeat.h"
+#include "UserDataUtils.h"
+#include "PlatformDOS.h"
 #include "PlatformIO.h"
 
 /* Telnet protocol bytes (RFC 854). */
@@ -37,6 +43,7 @@ extern NIKOM_TLS int inloggad;
 extern NIKOM_TLS int g_userDataSlot;
 extern NIKOM_TLS int nodestate;
 extern NIKOM_TLS struct User g_preLoginUserData;
+extern NIKOM_TLS char nodid[20];
 
 static NIKOM_TLS int g_clientFd = -1;
 static NIKOM_TLS int g_isTelnet = 0;
@@ -47,6 +54,11 @@ static NIKOM_TLS unsigned char g_ungetBuf = 0;
 static NIKOM_TLS char g_chrsetPassthrough = 0;
 static NIKOM_TLS int g_chrsetOverride = 0;
 static NIKOM_TLS int g_lastWasCR = 0;
+static NIKOM_TLS int g_heartBeatActive = 0;
+static NIKOM_TLS time_t g_latestActivityTime = 0;
+static NIKOM_TLS time_t g_lastKeepAliveTime = 0;
+static NIKOM_TLS time_t g_lastHeartBeatTime = 0;
+static NIKOM_TLS long g_keepAliveMinutes = 0;
 static NIKOM_TLS char g_typeaheadBuf[TYPEAHEAD_CAP];
 static NIKOM_TLS int g_typeaheadLen = 0;
 
@@ -76,6 +88,10 @@ void PlatformIOSetClientFd(int fd, int isTelnet) {
   g_lastWasCR = 0;
   g_chrsetPassthrough = 0;
   g_chrsetOverride = 0;
+  g_heartBeatActive = 0;
+  g_latestActivityTime = time(NULL);
+  g_lastKeepAliveTime = g_latestActivityTime;
+  g_lastHeartBeatTime = g_latestActivityTime;
   g_typeaheadLen = 0;
 }
 
@@ -273,6 +289,15 @@ static int readDecodedChar(int timeoutMs, char *outCh) {
         *outCh = '?';
         return 1;
       }
+      if (timeoutMs > 0 && g_heartBeatActive) {
+        time_t now = time(NULL);
+        if (g_lastHeartBeatTime == 0 || (now - g_lastHeartBeatTime) >= 61) {
+          g_lastHeartBeatTime = now;
+          HandleHeartBeat();
+        } else {
+          CheckInactivity();
+        }
+      }
       return 0;
     }
     if (g_isTelnet && c == TELNET_IAC) {
@@ -283,6 +308,7 @@ static int readDecodedChar(int timeoutMs, char *outCh) {
         continue;
       }
     }
+    RecordActivity();
     if (g_lastWasCR) {
       g_lastWasCR = 0;
       if (c == '\n' || c == '\0') {
@@ -331,6 +357,7 @@ int OpenIO(struct Window *win) {
   if (g_clientFd >= 0 && g_isTelnet) {
     writeAll(telnetInit, sizeof(telnetInit));
   }
+  RecordActivity();
   return 1;
 }
 
@@ -587,12 +614,136 @@ int ConnectionLost(void) {
 }
 
 void QueryCarrierDropped(void) {}
-void getnodeconfig(char *filename) { (void)filename; }
-void StartHeartBeat(int recordActivity) { (void)recordActivity; }
-void StopHeartBeat(void) {}
-void RecordActivity(void) {}
-void CheckInactivity(void) {}
-void HandleKeepAlive(void) {}
+static const char *matchNodeCfgValue(const char *line, const char *key) {
+  size_t klen = strlen(key);
+  const char *p;
+  if (strncasecmp(line, key, klen) != 0) {
+    return NULL;
+  }
+  p = line + klen;
+  if (*p != '=' && *p != ' ' && *p != '\t') {
+    return NULL;
+  }
+  p++;
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  return p;
+}
+
+void getnodeconfig(char *filename) {
+  char resolved[512];
+  char buffer[256];
+  FILE *fp;
+
+  g_keepAliveMinutes = 0;
+  g_lastKeepAliveTime = time(NULL);
+  nodid[0] = '\0';
+  if (Servermem != NULL && nodnr >= 0 && nodnr < MAXNOD) {
+    Servermem->nodeInfo[nodnr].maxInactiveTime = 5;
+  }
+  if (filename == NULL || filename[0] == '\0') {
+    return;
+  }
+  if (!NiKomResolvePath(filename, resolved, sizeof(resolved))) {
+    return;
+  }
+  fp = fopen(resolved, "r");
+  if (fp == NULL) {
+    return;
+  }
+  while (fgets(buffer, sizeof(buffer), fp) != NULL) {
+    size_t len = strlen(buffer);
+    const char *val;
+    char *endp;
+    long parsed;
+    while (len > 0 && (buffer[len - 1] == '\n' || buffer[len - 1] == '\r')) {
+      buffer[--len] = '\0';
+    }
+    if ((val = matchNodeCfgValue(buffer, "NODEID")) != NULL) {
+      strncpy(nodid, val, 19);
+      nodid[19] = '\0';
+    } else if ((val = matchNodeCfgValue(buffer, "INACTIVETIME")) != NULL) {
+      parsed = strtol(val, &endp, 10);
+      if (endp != val && parsed >= 0 && Servermem != NULL && nodnr >= 0 && nodnr < MAXNOD) {
+        Servermem->nodeInfo[nodnr].maxInactiveTime = parsed;
+      }
+    } else if ((val = matchNodeCfgValue(buffer, "KEEPALIVEMINUTES")) != NULL) {
+      parsed = strtol(val, &endp, 10);
+      if (endp != val && parsed >= 0) {
+        g_keepAliveMinutes = parsed;
+      }
+    }
+  }
+  fclose(fp);
+}
+
+void StartHeartBeat(int recordActivity) {
+  g_heartBeatActive = 1;
+  g_lastHeartBeatTime = time(NULL);
+  if (recordActivity) {
+    RecordActivity();
+  }
+}
+
+void StopHeartBeat(void) {
+  g_heartBeatActive = 0;
+}
+
+void RecordActivity(void) {
+  time_t now = time(NULL);
+  g_latestActivityTime = now;
+#if defined(__GNUC__) || defined(__clang__)
+  __atomic_and_fetch(&nodestate, ~NIKSTATE_INACTIVITY, __ATOMIC_SEQ_CST);
+#else
+  nodestate &= ~NIKSTATE_INACTIVITY;
+#endif
+  if (Servermem != NULL && nodnr >= 0 && nodnr < MAXNOD) {
+    Servermem->nodeInfo[nodnr].lastActiveTime = now;
+  }
+}
+
+void CheckInactivity(void) {
+  long maxMin;
+  if (!g_heartBeatActive || Servermem == NULL || nodnr < 0 || nodnr >= MAXNOD) {
+    return;
+  }
+  maxMin = Servermem->nodeInfo[nodnr].maxInactiveTime;
+  if (maxMin > 0 && g_latestActivityTime > 0 &&
+      time(NULL) > g_latestActivityTime + (time_t)(maxMin * 60L)) {
+#if defined(__GNUC__) || defined(__clang__)
+    __atomic_or_fetch(&nodestate, NIKSTATE_INACTIVITY, __ATOMIC_SEQ_CST);
+#else
+    nodestate |= NIKSTATE_INACTIVITY;
+#endif
+  }
+}
+
+void HandleKeepAlive(void) {
+  time_t now;
+  time_t last;
+
+  if (g_keepAliveMinutes <= 0 || g_clientFd < 0) {
+    return;
+  }
+  now = time(NULL);
+  last = (g_latestActivityTime > g_lastKeepAliveTime)
+    ? g_latestActivityTime : g_lastKeepAliveTime;
+  if ((now - last) > (time_t)(g_keepAliveMinutes * 60L)) {
+    putstring(" \b", -1, 0);
+    g_lastKeepAliveTime = now;
+  }
+}
+
+void HandleHeartBeat(void) {
+  CheckInactivity();
+  if (Servermem != NULL && inloggad >= 0 &&
+      g_userDataSlot >= 0 && g_userDataSlot < MAXNOD) {
+    WriteUser(inloggad, CURRENT_USER, FALSE);
+    WriteUnreadTexts(CUR_USER_UNREAD, inloggad);
+  }
+  HandleKeepAlive();
+}
 
 int getfifoevent(struct MsgPort *fifoport, char *puthere) {
   (void)fifoport;

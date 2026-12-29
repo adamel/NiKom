@@ -46,9 +46,9 @@ flexcat Catalogs/NiKom.cd Include/CatalogDefaults.h=/usr/lib/flexcat/CatComp_h.s
 test -s Catalogs/svenska/NiKom.catalog
 test -s Include/CatalogDefaults.h
 %if 0%{?is_dev} && "%{?git_hash}" != ""
-%make_build -f linux.mk GIT_HASH=%{git_hash}
+%make_build -f linux.mk EXTRA_CFLAGS="-fPIE" GIT_HASH=%{git_hash}
 %else
-%make_build -f linux.mk
+%make_build -f linux.mk EXTRA_CFLAGS="-fPIE"
 %endif
 
 %install

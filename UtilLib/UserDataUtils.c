@@ -1,7 +1,13 @@
 #include <stdio.h>
 #include <string.h>
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <proto/exec.h>
 #include <proto/dos.h>
+#else
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#endif
 #include "NiKomStr.h"
 #include "NiKomSerialize.h"
 #include "Logging.h"
@@ -83,7 +89,7 @@ struct User *GetLoggedInUser(int userId, struct UnreadTexts **unreadTexts) {
 }
 
 struct User *GetUserData(int userId) {
-  static struct User user;
+  static NIKOM_TLS struct User user;
   struct User *loggedInUser;
 
   loggedInUser = GetLoggedInUser(userId, NULL);
@@ -95,7 +101,7 @@ struct User *GetUserData(int userId) {
 }
 
 struct User *GetUserDataForUpdate(int userId, int *needsWrite) {
-  static struct User user;
+  static NIKOM_TLS struct User user;
   struct User *loggedInUser;
 
   loggedInUser = GetLoggedInUser(userId, NULL);

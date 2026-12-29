@@ -1,7 +1,14 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <dos/dos.h>
 #include <dos/datetime.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#else
+#include <time.h>
+#include "PlatformDOS.h"
+#include "PlatformSync.h"
+#endif
 #include <stdio.h>
 #include <stdarg.h>
 #include "Logging.h"
@@ -35,15 +42,20 @@ void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...) {
   };
 
   BPTR fh;
+#ifdef NIKOM_AMIGA
   struct DateTime dt;
+#else
+  time_t now;
+  struct tm *tm;
+#endif
   char datebuf[14],timebuf[10],logbuf[500];
   va_list arglist;
 
   va_start(arglist, fmt);
 
   ObtainSemaphore(&Servermem->semaphores[NIKSEM_LOGFILES]);
-  if(!(fh = Open((STRPTR)logFileNames[logFile], MODE_OLDFILE))) {
-    if(!(fh = Open((STRPTR)logFileNames[logFile], MODE_NEWFILE))) {
+  if(!(fh = Open(logFileNames[logFile], MODE_OLDFILE))) {
+    if(!(fh = Open(logFileNames[logFile], MODE_NEWFILE))) {
       sprintf(logbuf, "%d - '%s'", logFile, logFileNames[logFile]);
 #ifndef NIKOMLIB
       printf("LOG ERROR! Can't open log file %s\n", logFileNames[logFile]);
@@ -54,6 +66,7 @@ void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...) {
     }
   }
 
+#ifdef NIKOM_AMIGA
   DateStamp(&dt.dat_Stamp);
   dt.dat_Format = FORMAT_INT;
   dt.dat_Flags = 0;
@@ -61,6 +74,12 @@ void LogEvent(enum LogFiles logFile, enum LogLevels logLevel, char *fmt, ...) {
   dt.dat_StrDate = datebuf;
   dt.dat_StrTime = timebuf;
   DateToStr(&dt);
+#else
+  now = time(NULL);
+  tm = localtime(&now);
+  strftime(datebuf, sizeof(datebuf), "%y-%m-%d", tm);
+  strftime(timebuf, sizeof(timebuf), "%H:%M:%S", tm);
+#endif
 
   Seek(fh,0,OFFSET_END);
   sprintf(logbuf, "%s %s %-8s - ", datebuf, timebuf, logLevelNames[logLevel]);

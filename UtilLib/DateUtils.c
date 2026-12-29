@@ -1,3 +1,4 @@
+#include "NiKomCompat.h"
 #include <stdio.h>
 #include <time.h>
 
@@ -23,7 +24,7 @@ const char *FormatDuration(long seconds, char *buf) {
 
 const char *FormatADate(long timestamp) {
   struct tm *ts;
-  static char str[9];
+  static NIKOM_TLS char str[16];
 
   ts = localtime(&timestamp);
   sprintf(str, "%4d%02d%02d", ts->tm_year + 1900, ts->tm_mon + 1, ts->tm_mday);

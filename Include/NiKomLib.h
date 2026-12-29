@@ -149,6 +149,8 @@ typedef struct NiKHash NiKHash;
 #ifndef NIKOM_PRAGMAS_H
 	#include "nikom_pragmas.h"
 #endif
+#else
+#include "PlatformNiKomLib.h"
 #endif /* NIKOM_AMIGA */
 
 

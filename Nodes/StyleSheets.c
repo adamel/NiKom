@@ -11,7 +11,7 @@
 #include "StyleSheets.h"
 
 extern struct System *Servermem;
-extern int g_userDataSlot;
+extern NIKOM_TLS int g_userDataSlot;
 
 int insertStyle(char *codeName, int codeNameLen, char *dst, struct StyleSheet *styleSheet) {
   struct StyleCode *styleCode = NULL;

@@ -32,10 +32,10 @@
 
 #define TEXTTYPE_REPLY	 1
 
-extern char *argument;
-extern int mote2, inloggad, nodnr, senast_text_typ, senast_text_nr, senast_text_mote, g_userDataSlot;
+extern NIKOM_TLS char *argument;
+extern NIKOM_TLS int mote2, inloggad, nodnr, senast_text_typ, senast_text_nr, senast_text_mote, g_userDataSlot;
 extern struct System *Servermem;
-extern struct MinList edit_list;
+extern NIKOM_TLS struct MinList edit_list;
 
 int saveFootNoteLines(int textId, struct Header *textHeader);
 

@@ -37,13 +37,18 @@
 #define CMD_DISPNOTIF 331
 #define MAILBOX_CONFID -1
 
-struct Stack *g_unreadRepliesStack;
-struct IntList *g_readRepliesList;
+NIKOM_TLS struct Stack *g_unreadRepliesStack;
+NIKOM_TLS struct IntList *g_readRepliesList;
 
 extern struct System *Servermem;
-extern int inloggad, nodnr, nodestate, mote2, g_userDataSlot;
-extern long logintime, extratime;
-extern char inmat[], *argument;
+#ifdef NIKOM_AMIGA
+extern char vilkabuf[];
+#else
+extern char g_vilkabuf[MAXNOD][50];
+#endif
+extern NIKOM_TLS int inloggad, nodnr, nodestate, mote2, g_userDataSlot;
+extern NIKOM_TLS long logintime, extratime;
+extern NIKOM_TLS char inmat[], *argument;
 
 struct Kommando internalGoMailCommand = {
   { NULL, NULL },
@@ -134,11 +139,11 @@ int isUserOutOfTime(void) {
 struct Kommando *getCommandToExecute(int defaultCmd) {
   int parseRes, cmdId, i;
   struct Alias *alias;
-  static unsigned badCommandCnt = 0;
-  static char aliasbuf[1081];
+  static NIKOM_TLS unsigned badCommandCnt = 0;
+  static NIKOM_TLS char aliasbuf[1081];
   struct Kommando *parseResult[50];
 
-  static char argbuf[1081];
+  static NIKOM_TLS char argbuf[1081];
 
   if(GetString(999, NULL)) {
     return NULL;
@@ -329,8 +334,15 @@ void ExecuteCommand(struct Kommando *cmd) {
     LogEvent(USAGE_LOG, INFO, "%s %s", getusername(inloggad), cmd->logstr);
   }
   if(cmd->vilkainfo[0]) {
+#ifdef NIKOM_AMIGA
+    char *actBuf = vilkabuf;
+#else
+    char *actBuf = g_vilkabuf[(nodnr >= 0 && nodnr < MAXNOD) ? nodnr : 0];
+#endif
+    strncpy(actBuf, cmd->vilkainfo, 49);
+    actBuf[49] = '\0';
     Servermem->nodeInfo[nodnr].action = GORNGTANNAT;
-    Servermem->nodeInfo[nodnr].currentActivity = cmd->vilkainfo;
+    Servermem->nodeInfo[nodnr].currentActivity = actBuf;
   }
   // Save 'after' in case the command to execute is to reload the config and
   // cmd is not a valid pointer anymore when ExecuteCommandById() returns.

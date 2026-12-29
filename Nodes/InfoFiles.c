@@ -1,13 +1,16 @@
 #include <stdio.h>
 #include "NiKomStr.h"
+#ifndef NIKOM_AMIGA
+#include "PlatformString.h"
+#endif
 #include "Nodes.h"
 #include "Terminal.h"
 
 #include "InfoFiles.h"
 
 extern struct System *Servermem;
-extern int nodnr, g_userDataSlot, inloggad;
-extern struct User g_preLoginUserData;
+extern NIKOM_TLS int nodnr, g_userDataSlot, inloggad;
+extern NIKOM_TLS struct User g_preLoginUserData;
 
 char *CreateLocalizedInfoFilePath(char *fileName, char *buf) {
   sprintf(buf, "NiKom:Texter/%s/%s", Servermem->languages[EFFECTIVE_USER->language], fileName);

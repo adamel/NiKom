@@ -1,8 +1,18 @@
+#include "NiKomCompat.h"
+#ifdef NIKOM_AMIGA
 #include <exec/types.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/dos.h>
 #include <exec/memory.h>
+#else
+#include "PlatformExec.h"
+#include "PlatformSync.h"
+#include "PlatformDOS.h"
+#include "PlatformUI.h"
+#include "NiKomList.h"
+#include "PlatformString.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -30,14 +40,14 @@
 #define EJEKO	0
 
 extern struct System *Servermem;
-extern int nodnr,inloggad,mote2,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,rad,connectbps, g_userDataSlot;
-extern char outbuffer[],inmat[],*argument;
-extern struct Header sparhead,readhead;
+extern NIKOM_TLS int nodnr,inloggad,mote2,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,rad,connectbps, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[],inmat[],*argument;
+extern NIKOM_TLS struct Header sparhead,readhead;
 extern struct MsgPort *permitport,*serverport,*NiKomPort;
-extern struct Inloggning Statstr;
-extern long logintime;
-extern struct MinList edit_list;
-extern struct ReadLetter brevspar;
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS long logintime;
+extern NIKOM_TLS struct MinList edit_list;
+extern NIKOM_TLS struct ReadLetter brevspar;
 
 void endast(void) {
   int amount, mailId;
@@ -218,6 +228,9 @@ int radmot(void) {
   conf->namn[0] = 0;
   writemeet(conf);
   ReleaseSemaphore(&Servermem->semaphores[NIKSEM_CONF]);
+#ifndef NIKOM_AMIGA
+  DestroySemaphore(&((struct ExtMote *)conf)->fidoCommentsSemaphore);
+#endif
   FreeMem(conf, sizeof(struct ExtMote));
   sprintf(lappfile, "NiKom:Lappar/%d.motlapp", confId);
   DeleteFile(lappfile);

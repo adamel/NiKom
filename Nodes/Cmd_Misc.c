@@ -26,8 +26,8 @@
 
 #include "Cmd_Misc.h"
 
-extern char *argument, inmat[];
-extern int inloggad;
+extern NIKOM_TLS char *argument, inmat[];
+extern NIKOM_TLS int inloggad;
 
 void Cmd_ShowInfo(void) {
   struct AnchorPath *anchor;

@@ -32,8 +32,8 @@
 #include "Cmd_Users.h"
 
 extern struct System *Servermem;
-extern int nodnr, inloggad, g_userDataSlot;
-extern char outbuffer[],inmat[], *argument;
+extern NIKOM_TLS int nodnr, inloggad, g_userDataSlot;
+extern NIKOM_TLS char outbuffer[],inmat[], *argument;
 
 
 void Cmd_Status(void) {

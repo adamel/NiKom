@@ -5,6 +5,10 @@
 struct RexxMsg;
 #endif
 
+#ifdef NIKOM_DAEMON_EMBEDDED
+#define writeinfo        server_writeinfo
+#endif
+
 /* Prototypes for functions defined in NiKHost.c */
 void userinfo(struct RexxMsg *mess);
 void motesinfo(struct RexxMsg *mess);

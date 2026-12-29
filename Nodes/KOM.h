@@ -1,7 +1,8 @@
 #include "NiKomStr.h"
 
-extern struct Stack *g_unreadRepliesStack;
-extern struct IntList *g_readRepliesList;
+#include "NiKomCompat.h"
+extern NIKOM_TLS struct Stack *g_unreadRepliesStack;
+extern NIKOM_TLS struct IntList *g_readRepliesList;
 
 void KomLoop(void);
 int FindNextUnreadConf(int currentConfId);

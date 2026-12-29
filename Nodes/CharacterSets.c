@@ -3,9 +3,12 @@
 #include "NiKomLib.h"
 #include "Terminal.h"
 #include "Languages.h"
+#ifndef NIKOM_AMIGA
+#include "PlatformIO.h"
+#endif
 
 extern struct System *Servermem;
-extern int nodnr;
+extern NIKOM_TLS int nodnr;
 
 int AskUserForCharacterSet(struct User *user, int forceChoice, int showExamples) {
   char *example;
@@ -35,23 +38,32 @@ int AskUserForCharacterSet(struct User *user, int forceChoice, int showExamples)
 
   example = showExamples ? "åäö ÅÄÖ" : "";
 
-  user->chrset = CHRS_LATIN1;
+#ifdef NIKOM_AMIGA
+# define SET_PREVIEW_CHRS(c) (user->chrset = (c))
+# define CLEAR_PREVIEW_CHRS() (user->chrset = chrsetbup)
+#else
+# define SET_PREVIEW_CHRS(c) PlatformIOSetCharsetOverride(c)
+# define CLEAR_PREVIEW_CHRS() PlatformIOSetCharsetOverride(0)
+#endif
+  SET_PREVIEW_CHRS(CHRS_LATIN1);
   SendString("%c 1: %-45s %s\n\r",
              chrsetbup == CHRS_LATIN1 ? '*' : ' ', CATSTR(MSG_CHRS_ISO88591), example);
-  user->chrset = CHRS_CP437;
+  SET_PREVIEW_CHRS(CHRS_CP437);
   SendString("%c 2: %-45s %s\n\r",
              chrsetbup == CHRS_CP437 ? '*' : ' ', CATSTR(MSG_CHRS_CP437), example);
-  user->chrset = CHRS_MAC;
+  SET_PREVIEW_CHRS(CHRS_MAC);
   SendString("%c 3: %-45s %s\n\r",
              chrsetbup == CHRS_MAC ? '*' : ' ', CATSTR(MSG_CHRS_MAC), example);
-  user->chrset = CHRS_SIS7;
+  SET_PREVIEW_CHRS(CHRS_SIS7);
   SendString("%c 4: %-45s %s\n\r",
              chrsetbup == CHRS_SIS7 ? '*' : ' ', CATSTR(MSG_CHRS_SIS7), example);
-  user->chrset = CHRS_UTF8;
+  SET_PREVIEW_CHRS(CHRS_UTF8);
   SendString("%c 5: %-45s %s\n\r",
              chrsetbup == CHRS_UTF8 ? '*' : ' ', CATSTR(MSG_CHRS_UTF8), example);
 
-  user->chrset = chrsetbup;
+  CLEAR_PREVIEW_CHRS();
+#undef SET_PREVIEW_CHRS
+#undef CLEAR_PREVIEW_CHRS
   SendString("\n\r%s ", CATSTR(MSG_COMMON_CHOICE));
   for(;;) {
     ch = GetChar();

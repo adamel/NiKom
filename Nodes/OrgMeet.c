@@ -42,13 +42,13 @@
 #define EJKOM	0
 
 extern struct System *Servermem;
-extern char outbuffer[],*argument,inmat[];
-extern int nodnr,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,inloggad,
+extern NIKOM_TLS char outbuffer[],*argument,inmat[];
+extern NIKOM_TLS int nodnr,senast_text_typ,senast_text_nr,senast_text_mote,nu_skrivs,inloggad,
   rad,mote2, senast_text_reply_to;
-extern int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, g_userDataSlot;
-extern struct Header readhead,sparhead;
-extern struct Inloggning Statstr;
-extern struct MinList edit_list;
+extern NIKOM_TLS int g_lastKomTextType, g_lastKomTextNr, g_lastKomTextConf, g_userDataSlot;
+extern NIKOM_TLS struct Header readhead,sparhead;
+extern NIKOM_TLS struct Inloggning Statstr;
+extern NIKOM_TLS struct MinList edit_list;
 
 int org_skriv(void) {
   int editret;

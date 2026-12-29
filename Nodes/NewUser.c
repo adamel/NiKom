@@ -33,9 +33,9 @@ void initConfPermissions(struct User *user);
 int createUserDirectory(struct User *user, int newUserId);
 
 extern struct System *Servermem;
-extern int nodnr;
-extern char inmat[];
-extern struct UnreadTexts g_newUserUnreadTexts;
+extern NIKOM_TLS int nodnr;
+extern NIKOM_TLS char inmat[];
+extern NIKOM_TLS struct UnreadTexts g_newUserUnreadTexts;
 
 int RegisterNewUser(struct User *user) {
   long tid;
